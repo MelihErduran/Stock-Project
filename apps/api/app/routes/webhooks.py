@@ -1,36 +1,55 @@
-from fastapi import APIRouter, Depends
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.orm import Session
 
-from app.db import get_db
+from app.db import SessionLocal, get_db
 from app.dependencies.webhook_auth import verify_tradingview_secret
-from app.models.signal import Signal
+from app.models.technical_signal import TechnicalSignal
 from app.schemas.tradingview_webhook import (
     TradingViewWebhookRequest,
     TradingViewWebhookResponse,
 )
+from app.services.signal_orchestrator import process_technical_signal
 
 router = APIRouter()
 
 
+def _run_orchestrator(technical_signal_id: UUID) -> None:
+    db = SessionLocal()
+    try:
+        process_technical_signal(db, technical_signal_id)
+    finally:
+        db.close()
+
+
 @router.post(
     "/webhooks/tradingview",
-    status_code=201,
+    status_code=202,
     response_model=TradingViewWebhookResponse,
 )
 def receive_tradingview_webhook(
     payload: TradingViewWebhookRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     _: None = Depends(verify_tradingview_secret),
 ) -> TradingViewWebhookResponse:
-    signal = Signal(
+    technical_signal = TechnicalSignal(
         symbol=payload.symbol,
-        signal_type=payload.signal_type,
-        title=payload.title,
-        summary=payload.summary,
-        confidence=payload.confidence,
         source="tradingview",
+        timeframe=payload.timeframe,
+        signal=payload.signal,
+        technical_score=payload.technical_score,
+        trend_score=payload.trend_score,
+        momentum_score=payload.momentum_score,
+        volume_score=payload.volume_score,
+        relative_volume=payload.relative_volume,
+        atr=payload.atr,
+        bar_time=payload.bar_time,
     )
-    db.add(signal)
+    db.add(technical_signal)
     db.commit()
-    db.refresh(signal)
-    return TradingViewWebhookResponse(id=signal.id, status="created")
+    db.refresh(technical_signal)
+
+    background_tasks.add_task(_run_orchestrator, technical_signal.id)
+    return TradingViewWebhookResponse(id=technical_signal.id, status="accepted")

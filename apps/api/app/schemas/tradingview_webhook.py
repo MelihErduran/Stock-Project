@@ -1,15 +1,22 @@
+from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class TradingViewWebhookRequest(BaseModel):
     symbol: str = Field(min_length=1, max_length=16)
-    signal_type: Literal["buy", "sell", "hold", "watch"]
-    title: str = Field(min_length=1, max_length=256)
-    summary: str = ""
-    confidence: int = Field(default=50, ge=0, le=100)
+    timeframe: str = Field(min_length=1, max_length=16)
+    signal: Literal["bullish", "bearish", "neutral"]
+    technical_score: int = Field(ge=0, le=100)
+    trend_score: int = Field(ge=-1, le=1)
+    momentum_score: int = Field(ge=-1, le=1)
+    volume_score: int = Field(ge=-1, le=1)
+    relative_volume: Decimal = Field(ge=0)
+    atr: Decimal | None = Field(default=None, ge=0)
+    bar_time: datetime
 
     @field_validator("symbol")
     @classmethod

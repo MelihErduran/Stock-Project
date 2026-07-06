@@ -1,0 +1,16 @@
+[project]
+name = "signalos-agents"
+version = "0.1.0"
+description = "SignalOS AI agents"
+requires-python = ">=3.14"
+dependencies = [
+    "pydantic>=2.6.0",
+]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["agents*"]

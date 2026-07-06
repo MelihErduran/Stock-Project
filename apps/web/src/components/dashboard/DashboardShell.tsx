@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 type DashboardShellProps = {
@@ -23,9 +24,17 @@ export function DashboardShell({
               Market Dashboard
             </h1>
           </div>
-          <span className="hidden text-sm text-zinc-500 sm:inline">
-            Paper trading · Mock data
-          </span>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/admin"
+              className="text-sm font-medium text-zinc-600 underline dark:text-zinc-400"
+            >
+              Admin
+            </Link>
+            <span className="hidden text-sm text-zinc-500 sm:inline">
+              Paper trading · Research only
+            </span>
+          </div>
         </div>
       </header>
 
@@ -39,6 +48,12 @@ export function DashboardShell({
         {watchlist}
         <main className="flex-1 px-6 py-6">{children}</main>
       </div>
+
+      <footer className="border-t border-zinc-200 bg-white px-6 py-4 text-center text-xs leading-5 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
+        This is educational market research and paper-trading analysis, not
+        personalized financial advice. Do not trade solely based on these
+        signals.
+      </footer>
     </div>
   );
 }

@@ -29,3 +29,23 @@ export type WatchlistResponse = {
 export type SignalsResponse = {
   items: Signal[];
 };
+
+export type TechnicalSignal = {
+  id: string;
+  symbol: string;
+  source: string;
+  timeframe: string;
+  signal: string;
+  technical_score: number;
+  trend_score: number;
+  momentum_score: number;
+  volume_score: number;
+  relative_volume: string;
+  atr: string | null;
+  bar_time: string;
+  received_at: string;
+};
+
+export type TechnicalSignalsResponse = {
+  items: TechnicalSignal[];
+};

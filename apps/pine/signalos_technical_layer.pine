@@ -1,0 +1,75 @@
+//@version=5
+indicator("SignalOS Technical Layer", overlay=true, max_labels_count=500)
+
+// ── Inputs ──────────────────────────────────────────────────────────────────
+emaFastLen      = input.int(9,      "EMA fast length",   minval=1)
+emaSlowLen      = input.int(21,     "EMA slow length",   minval=1)
+rsiLen          = input.int(14,     "RSI length",        minval=1)
+macdFast        = input.int(12,     "MACD fast",         minval=1)
+macdSlow        = input.int(26,     "MACD slow",         minval=1)
+macdSignal      = input.int(9,      "MACD signal",       minval=1)
+relVolLen       = input.int(20,     "Volume SMA length", minval=1)
+relVolThreshold = input.float(2.0,  "Relative volume threshold", minval=1.0, step=0.1)
+atrLen          = input.int(14,     "ATR length",        minval=1)
+
+// ── Indicators ──────────────────────────────────────────────────────────────
+emaFast = ta.ema(close, emaFastLen)
+emaSlow = ta.ema(close, emaSlowLen)
+rsiVal  = ta.rsi(close, rsiLen)
+[macdLine, signalLine, _] = ta.macd(close, macdFast, macdSlow, macdSignal)
+volSma  = ta.sma(volume, relVolLen)
+relVol  = volSma > 0 ? volume / volSma : 0.0
+atrVal  = ta.atr(atrLen)
+isUpBar = close >= open
+
+// ── Component scores ────────────────────────────────────────────────────────
+trendScore = emaFast > emaSlow ? 1 : emaFast < emaSlow ? -1 : 0
+
+momentumBull = rsiVal > 50 and macdLine > signalLine
+momentumBear = rsiVal < 50 and macdLine < signalLine
+momentumScore = momentumBull ? 1 : momentumBear ? -1 : 0
+
+volumeScore = relVol > relVolThreshold ? (isUpBar ? 1 : -1) : 0
+
+// ── Composite technical score (0–100) ───────────────────────────────────────
+rawScore = trendScore * 35 + momentumScore * 35 + volumeScore * 30
+technicalScore = int(math.max(0, math.min(100, 50 + rawScore)))
+
+signalLabel = technicalScore >= 60 ? "bullish" : technicalScore <= 40 ? "bearish" : "neutral"
+
+// ── Marker conditions (per-indicator events) ──────────────────────────────
+emaBuy  = ta.crossover(emaFast, emaSlow)
+emaSell = ta.crossunder(emaFast, emaSlow)
+rsiBuy  = ta.crossover(rsiVal, 30)
+rsiSell = ta.crossunder(rsiVal, 70)
+macdBuy  = ta.crossover(macdLine, signalLine)
+macdSell = ta.crossunder(macdLine, signalLine)
+relVolBuy  = relVol > relVolThreshold and isUpBar
+relVolSell = relVol > relVolThreshold and not isUpBar
+
+anySignal = emaBuy or emaSell or rsiBuy or rsiSell or macdBuy or macdSell or relVolBuy or relVolSell
+
+plotshape(emaBuy,  title="EMA Buy",  style=shape.triangleup,   location=location.belowbar, color=color.new(color.blue,   0), size=size.small, text="EMA")
+plotshape(emaSell, title="EMA Sell", style=shape.triangledown, location=location.abovebar, color=color.new(color.blue,   0), size=size.small, text="EMA")
+plotshape(rsiBuy,  title="RSI Buy",  style=shape.circle, location=location.belowbar, color=color.new(color.orange, 0), size=size.tiny, text="RSI")
+plotshape(rsiSell, title="RSI Sell", style=shape.circle, location=location.abovebar, color=color.new(color.orange, 0), size=size.tiny, text="RSI")
+plotshape(macdBuy,  title="MACD Buy",  style=shape.diamond, location=location.belowbar, color=color.new(color.purple, 0), size=size.tiny, text="MACD")
+plotshape(macdSell, title="MACD Sell", style=shape.diamond, location=location.abovebar, color=color.new(color.purple, 0), size=size.tiny, text="MACD")
+plotshape(relVolBuy,  title="RelVol Buy",  style=shape.square, location=location.belowbar, color=color.new(color.green, 0), size=size.tiny, text="VOL")
+plotshape(relVolSell, title="RelVol Sell", style=shape.square, location=location.abovebar, color=color.new(color.green, 0), size=size.tiny, text="VOL")
+
+// ── Spec JSON alert (one payload per bar when any marker fires) ─────────────
+makeAlertJson() =>
+    '{"symbol":"' + syminfo.ticker +
+     '","timeframe":"' + timeframe.period +
+     '","signal":"' + signalLabel +
+     '","technical_score":' + str.tostring(technicalScore) +
+     ',"trend_score":' + str.tostring(trendScore) +
+     ',"momentum_score":' + str.tostring(momentumScore) +
+     ',"volume_score":' + str.tostring(volumeScore) +
+     ',"relative_volume":' + str.tostring(relVol, "#.##") +
+     ',"atr":' + str.tostring(atrVal, "#.####") +
+     ',"bar_time":"' + str.format_time(time_close, "yyyy-MM-dd'T'HH:mm:ss'Z'") + '"}'
+
+if anySignal
+    alert(makeAlertJson(), alert.freq_once_per_bar_close)

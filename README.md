@@ -78,8 +78,9 @@ stock-project/
   apps/
     api/          # FastAPI backend
     web/          # Next.js frontend
-  tradingview/    # Pine Script indicator
-  docs/           # TradingView alert docs
+    pine/         # TradingView Pine Script
+    agents/       # AI agent package (Day 5+)
+  docs/
   docker-compose.yml
   .env.example
 ```
@@ -93,8 +94,8 @@ stock-project/
 
 ## Day 2 status
 
-- [x] `watchlist_items` and `signals` database tables
-- [x] Mock seed data (6 watchlist tickers, 8 signals)
+- [x] `watchlist_items` and `signal_runs` database tables (migrated from `signals`)
+- [x] Mock seed data (6 watchlist tickers, 8 signal runs)
 - [x] `GET /watchlist` and `GET /signals` API endpoints
 - [x] Dashboard shell with watchlist sidebar and signal cards
 
@@ -111,61 +112,42 @@ Open [http://localhost:3000](http://localhost:3000) — you should see fake sign
 ## Day 3 status
 
 - [x] `POST /webhooks/tradingview` endpoint
-- [x] Payload validation (Pydantic schema)
-- [x] Secret validation via `X-Webhook-Secret` header
-- [x] Stores technical signals in `signals` table with `source: tradingview`
+- [x] Spec-shaped payload validation
+- [x] Secret validation via header or `?secret=` query param
+- [x] Stores raw receipts in `technical_signals`; creates `signal_runs` via orchestrator
+- [x] Returns `202 Accepted`
+- [x] Admin page at `/admin` for webhook receipts
 
 ### Verify Day 3
 
 ```bash
-# 1. Send a fake webhook
-curl -X POST http://localhost:8000/webhooks/tradingview \
-  -H "Content-Type: application/json" \
-  -H "X-Webhook-Secret: dev-secret-change-me" \
-  -d '{
-    "symbol": "NVDA",
-    "signal_type": "buy",
-    "title": "RSI bullish crossover",
-    "summary": "Mock TradingView alert from curl",
-    "confidence": 85
-  }'
-
-# 2. Confirm it appears in the API (newest first)
-curl http://localhost:8000/signals
+./signal test-webhook
+curl http://localhost:8000/admin/technical-signals
+open http://localhost:3000/admin
 ```
 
 Expected:
-- `201` response: `{"id":"<uuid>","status":"created"}`
-- New signal at top of `GET /signals` with `"source": "tradingview"`
-- Card visible on [http://localhost:3000](http://localhost:3000) after refresh
-
-Error cases:
-- Missing `X-Webhook-Secret` header → `401 Missing webhook secret`
-- Wrong secret → `401 Invalid webhook secret`
-- Invalid `signal_type` → `422` validation error
+- `202` response: `{"id":"<uuid>","status":"accepted"}`
+- Receipt visible on admin page
+- Signal card on dashboard after brief background processing
 
 ## Day 4 status
 
-- [x] EMA, RSI, MACD, and relative-volume signals in Pine Script
-- [x] Chart markers for each signal type
-- [x] JSON alert strings matching webhook schema
-- [x] Webhook auth supports `?secret=` query param (TradingView compatible)
-- [x] Alert payload format documented in [docs/tradingview-alerts.md](docs/tradingview-alerts.md)
+- [x] EMA, RSI, MACD, relative-volume, and ATR in Pine Script
+- [x] Chart markers per indicator
+- [x] Spec JSON alert string (composite scores)
+- [x] Pine script at [`apps/pine/signalos_technical_layer.pine`](apps/pine/signalos_technical_layer.pine)
+- [x] Documented in [docs/tradingview-alerts.md](docs/tradingview-alerts.md)
 
 ### Verify Day 4
 
-1. Add [`tradingview/signalos.pine`](tradingview/signalos.pine) to a TradingView chart — confirm markers appear.
-2. Follow [docs/tradingview-alerts.md](docs/tradingview-alerts.md) to set up a webhook alert with ngrok.
-3. Or test query-param auth locally:
+1. Add Pine script to TradingView chart — confirm markers.
+2. `./signal tunnel` → paste webhook URL into TradingView alert.
+3. `./signal test-webhook` or wait for live alert.
 
-```bash
-curl -X POST "http://localhost:8000/webhooks/tradingview?secret=dev-secret-change-me" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "symbol": "NVDA",
-    "signal_type": "buy",
-    "title": "EMA bullish crossover",
-    "summary": "EMA(9) crossed above EMA(21)",
-    "confidence": 75
-  }'
-```
+## Spec alignment (pre–Day 5)
+
+- [x] Split `technical_signals` (raw webhook) vs `signal_runs` (dashboard)
+- [x] Webhook payload matches App Spec §13.2
+- [x] Compliance disclaimer on dashboard
+- [x] `apps/agents/` scaffold with `AgentOutput` contract
