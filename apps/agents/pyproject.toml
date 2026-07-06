@@ -5,6 +5,12 @@ description = "SignalOS AI agents"
 requires-python = ">=3.14"
 dependencies = [
     "pydantic>=2.6.0",
+    "google-adk>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
 ]
 
 [build-system]
@@ -14,3 +20,6 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["agents*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

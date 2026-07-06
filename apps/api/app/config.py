@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     api_port: int = 8000
     environment: str = "development"
     tradingview_webhook_secret: str = "dev-secret-change-me"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
 
 
 settings = Settings()

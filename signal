@@ -173,13 +173,24 @@ start_postgres() {
 }
 
 setup_api() {
+  local agents_stamp="$API_DIR/.venv/.signalos-agents-installed"
+  local api_stamp="$API_DIR/.venv/.signalos-api-installed"
+
   if [[ ! -d "$API_DIR/.venv" ]]; then
     log "creating python virtualenv"
     python3 -m venv "$API_DIR/.venv"
-    "$API_DIR/.venv/bin/pip" install -e "$API_DIR"
-  elif [[ ! -x "$API_DIR/.venv/bin/uvicorn" ]]; then
+  fi
+
+  if [[ ! -f "$agents_stamp" || "$ROOT_DIR/apps/agents/pyproject.toml" -nt "$agents_stamp" ]]; then
+    log "installing agents package"
+    "$API_DIR/.venv/bin/python" -m pip install -e "$ROOT_DIR/apps/agents"
+    touch "$agents_stamp"
+  fi
+
+  if [[ ! -x "$API_DIR/.venv/bin/uvicorn" || ! -f "$api_stamp" || "$API_DIR/pyproject.toml" -nt "$api_stamp" ]]; then
     log "installing api dependencies"
-    "$API_DIR/.venv/bin/pip" install -e "$API_DIR"
+    "$API_DIR/.venv/bin/python" -m pip install -e "$API_DIR[dev]"
+    touch "$api_stamp"
   fi
 
   log "running database migrations"

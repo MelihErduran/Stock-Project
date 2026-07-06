@@ -47,8 +47,17 @@ cd apps/api
 python3 -m venv .venv
 source .venv/bin/activate
 python --version   # expect Python 3.14.x
-pip install -e .
-alembic upgrade head
+cd ../..
+./signal start     # installs agents + api, runs migrations
+```
+
+Or manually from repo root:
+
+```bash
+export DYLD_LIBRARY_PATH="/opt/homebrew/opt/expat/lib"
+apps/api/.venv/bin/python -m pip install -e apps/agents
+apps/api/.venv/bin/python -m pip install -e "apps/api[dev]"
+cd apps/api && alembic upgrade head
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -151,3 +160,38 @@ Expected:
 - [x] Webhook payload matches App Spec §13.2
 - [x] Compliance disclaimer on dashboard
 - [x] `apps/agents/` scaffold with `AgentOutput` contract
+
+## Day 5 status
+
+- [x] Technical Agent (Google ADK / Gemini with rule-based fallback)
+- [x] Fusion Agent v0 (technical-only final score)
+- [x] `agent_outputs` table — evidence trail per agent run
+- [x] Orchestrator runs agents after webhook, persists `signal_run` + agent outputs
+- [x] Indicator rationale in [docs/agents/technical-indicators.md](docs/agents/technical-indicators.md)
+
+### Verify Day 5
+
+```bash
+# Optional: enable LLM path (fallback used when unset)
+# Add to apps/api/.env:
+# GEMINI_API_KEY=your-key
+# GEMINI_MODEL=gemini-2.5-flash
+
+./signal start
+./signal test-webhook
+sleep 2
+curl http://localhost:8000/signals   # new NVDA card with agent explanation
+```
+
+Expected:
+- `202` from webhook
+- Dashboard shows a new signal card with fused label (e.g. strong/cautious bullish)
+- Two `agent_outputs` rows per signal run (`technical_agent`, `fusion_agent`) in Postgres
+
+Run tests:
+
+```bash
+export DYLD_LIBRARY_PATH="/opt/homebrew/opt/expat/lib"
+cd apps/agents && ../api/.venv/bin/python -m pytest tests/
+cd apps/api && .venv/bin/python -m pytest tests/
+```
