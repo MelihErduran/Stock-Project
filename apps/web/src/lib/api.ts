@@ -1,17 +1,31 @@
+import type {
+  HealthResponse,
+  SignalsResponse,
+  WatchlistResponse,
+} from "@/types/signals";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-export type HealthResponse = {
-  status: string;
-};
-
-export async function fetchHealth(): Promise<HealthResponse> {
-  const response = await fetch(`${API_URL}/health`, {
-    cache: "no-store",
-  });
+async function apiFetch<T>(path: string): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, { cache: "no-store" });
 
   if (!response.ok) {
-    throw new Error(`Health check failed with status ${response.status}`);
+    throw new Error(`Request failed with status ${response.status}`);
   }
 
   return response.json();
 }
+
+export async function fetchHealth(): Promise<HealthResponse> {
+  return apiFetch<HealthResponse>("/health");
+}
+
+export async function fetchWatchlist(): Promise<WatchlistResponse> {
+  return apiFetch<WatchlistResponse>("/watchlist");
+}
+
+export async function fetchSignals(): Promise<SignalsResponse> {
+  return apiFetch<SignalsResponse>("/signals");
+}
+
+export type { HealthResponse } from "@/types/signals";

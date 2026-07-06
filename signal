@@ -1,0 +1,291 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RUN_DIR="$ROOT_DIR/.signal"
+API_DIR="$ROOT_DIR/apps/api"
+WEB_DIR="$ROOT_DIR/apps/web"
+
+mkdir -p "$RUN_DIR"
+
+if [[ -d "/opt/homebrew/opt/expat/lib" ]]; then
+  export DYLD_LIBRARY_PATH="/opt/homebrew/opt/expat/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+fi
+
+log() {
+  printf 'signal: %s\n' "$*"
+}
+
+die() {
+  printf 'signal: error: %s\n' "$*" >&2
+  exit 1
+}
+
+pid_alive() {
+  local pid="$1"
+  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
+}
+
+port_in_use() {
+  local port="$1"
+  lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
+}
+
+port_pids() {
+  local port="$1"
+  lsof -nP -t -iTCP:"$port" -sTCP:LISTEN 2>/dev/null || true
+}
+
+stop_port() {
+  local name="$1"
+  local port="$2"
+  local pid
+
+  for pid in $(port_pids "$port"); do
+    log "stopping $name on port $port (pid $pid)"
+    kill "$pid" 2>/dev/null || true
+  done
+
+  for _ in $(seq 1 10); do
+    port_in_use "$port" || return 0
+    sleep 0.5
+  done
+
+  for pid in $(port_pids "$port"); do
+    kill -9 "$pid" 2>/dev/null || true
+  done
+}
+
+service_running() {
+  local pid_file="$1"
+  local port="$2"
+  local pid
+
+  pid="$(read_pid "$pid_file" || true)"
+  if pid_alive "$pid"; then
+    return 0
+  fi
+  port_in_use "$port"
+}
+
+read_pid() {
+  local file="$1"
+  if [[ -f "$file" ]]; then
+    cat "$file"
+  fi
+}
+
+ensure_env_files() {
+  if [[ ! -f "$ROOT_DIR/.env" ]]; then
+    log "creating .env from .env.example"
+    cp "$ROOT_DIR/.env.example" "$ROOT_DIR/.env"
+  fi
+  if [[ ! -f "$API_DIR/.env" ]]; then
+    log "creating apps/api/.env from .env.example"
+    cp "$ROOT_DIR/.env.example" "$API_DIR/.env"
+  fi
+  if [[ ! -f "$WEB_DIR/.env.local" ]]; then
+    log "creating apps/web/.env.local from .env.example"
+    cp "$ROOT_DIR/.env.example" "$WEB_DIR/.env.local"
+  fi
+}
+
+start_postgres() {
+  log "starting postgres (docker compose up -d)"
+  docker compose -f "$ROOT_DIR/docker-compose.yml" up -d
+
+  log "waiting for postgres to be ready"
+  for _ in $(seq 1 30); do
+    if docker compose -f "$ROOT_DIR/docker-compose.yml" exec -T postgres \
+      pg_isready -U signalos -d signalos >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  die "postgres did not become ready in time"
+}
+
+setup_api() {
+  if [[ ! -d "$API_DIR/.venv" ]]; then
+    log "creating python virtualenv"
+    python3 -m venv "$API_DIR/.venv"
+    "$API_DIR/.venv/bin/pip" install -e "$API_DIR"
+  elif [[ ! -x "$API_DIR/.venv/bin/uvicorn" ]]; then
+    log "installing api dependencies"
+    "$API_DIR/.venv/bin/pip" install -e "$API_DIR"
+  fi
+
+  log "running database migrations"
+  (
+    cd "$API_DIR"
+    "$API_DIR/.venv/bin/alembic" upgrade head
+  )
+}
+
+start_api() {
+  if service_running "$RUN_DIR/api.pid" 8000; then
+    log "api already running on http://localhost:8000"
+    return 0
+  fi
+
+  setup_api
+
+  log "starting api on http://localhost:8000"
+  (
+    cd "$API_DIR"
+    exec "$API_DIR/.venv/bin/uvicorn" app.main:app --reload --host 0.0.0.0 --port 8000
+  ) >>"$RUN_DIR/api.log" 2>&1 &
+  echo $! >"$RUN_DIR/api.pid"
+}
+
+setup_web() {
+  if [[ ! -d "$WEB_DIR/node_modules" ]]; then
+    log "installing web dependencies (npm install)"
+    npm --prefix "$WEB_DIR" install
+  fi
+}
+
+start_web() {
+  if service_running "$RUN_DIR/web.pid" 3000; then
+    log "web already running on http://localhost:3000"
+    return 0
+  fi
+
+  setup_web
+
+  log "starting web on http://localhost:3000"
+  (
+    cd "$WEB_DIR"
+    exec ./node_modules/.bin/next dev
+  ) >>"$RUN_DIR/web.log" 2>&1 &
+  echo $! >"$RUN_DIR/web.pid"
+}
+
+wait_for_url() {
+  local url="$1"
+  local name="$2"
+  for _ in $(seq 1 30); do
+    if curl -fsS "$url" >/dev/null 2>&1; then
+      log "$name is up"
+      return 0
+    fi
+    sleep 1
+  done
+  log "$name may still be starting — check $RUN_DIR/*.log"
+}
+
+cmd_start() {
+  command -v docker >/dev/null 2>&1 || die "docker is not installed"
+  command -v python3 >/dev/null 2>&1 || die "python3 is not installed"
+  command -v npm >/dev/null 2>&1 || die "npm is not installed"
+
+  ensure_env_files
+  start_postgres
+  start_api
+  start_web
+
+  wait_for_url "http://localhost:8000/health" "api"
+  wait_for_url "http://localhost:3000" "web"
+
+  cat <<EOF
+
+SignalOS is running.
+
+  Web:  http://localhost:3000
+  API:  http://localhost:8000/health
+
+  Logs: $RUN_DIR/api.log
+        $RUN_DIR/web.log
+
+  Stop: ./signal stop
+
+EOF
+}
+
+stop_process() {
+  local name="$1"
+  local pid_file="$2"
+  local port="$3"
+  local pid
+
+  pid="$(read_pid "$pid_file" || true)"
+  if pid_alive "$pid"; then
+    log "stopping $name (pid $pid)"
+    kill "$pid" 2>/dev/null || true
+    for _ in $(seq 1 10); do
+      pid_alive "$pid" || break
+      sleep 0.5
+    done
+    if pid_alive "$pid"; then
+      kill -9 "$pid" 2>/dev/null || true
+    fi
+  elif port_in_use "$port"; then
+    stop_port "$name" "$port"
+  fi
+
+  rm -f "$pid_file"
+}
+
+cmd_stop() {
+  stop_process "api" "$RUN_DIR/api.pid" 8000
+  stop_process "web" "$RUN_DIR/web.pid" 3000
+  log "api and web stopped (postgres left running — use 'docker compose down' to stop it)"
+}
+
+cmd_status() {
+  local api_pid web_pid
+
+  if service_running "$RUN_DIR/api.pid" 8000; then
+    api_pid="$(read_pid "$RUN_DIR/api.pid" || true)"
+    if pid_alive "$api_pid"; then
+      log "api: running (pid $api_pid, http://localhost:8000)"
+    else
+      log "api: running (http://localhost:8000)"
+    fi
+  else
+    log "api: stopped"
+  fi
+
+  if service_running "$RUN_DIR/web.pid" 3000; then
+    web_pid="$(read_pid "$RUN_DIR/web.pid" || true)"
+    if pid_alive "$web_pid"; then
+      log "web: running (pid $web_pid, http://localhost:3000)"
+    else
+      log "web: running (http://localhost:3000)"
+    fi
+  else
+    log "web: stopped"
+  fi
+
+  if docker compose -f "$ROOT_DIR/docker-compose.yml" ps --status running 2>/dev/null \
+    | grep -q postgres; then
+    log "postgres: running"
+  else
+    log "postgres: stopped"
+  fi
+}
+
+usage() {
+  cat <<EOF
+Usage: ./signal <command>
+
+Commands:
+  start    Start postgres, api, and web
+  stop     Stop api and web
+  status   Show what is running
+
+EOF
+}
+
+main() {
+  local cmd="${1:-}"
+  case "$cmd" in
+    start) cmd_start ;;
+    stop) cmd_stop ;;
+    status) cmd_status ;;
+    "" | -h | --help | help) usage ;;
+    *) die "unknown command: $cmd (try ./signal start)" ;;
+  esac
+}
+
+main "$@"

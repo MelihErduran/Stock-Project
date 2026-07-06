@@ -11,6 +11,14 @@ SignalOS is an AI market-intelligence and paper-trading signal system that combi
 
 ## Quick start
 
+```bash
+./signal start
+```
+
+That starts Postgres (Docker), runs migrations, and launches the API and web app. Stop with `./signal stop`. Check `./signal status` anytime.
+
+### Manual setup
+
 ### 1. Environment
 
 ```bash
@@ -73,3 +81,20 @@ stock-project/
 - [x] Next.js app with API health check
 - [x] Docker Postgres
 - [x] Alembic migrations
+
+## Day 2 status
+
+- [x] `watchlist_items` and `signals` database tables
+- [x] Mock seed data (6 watchlist tickers, 8 signals)
+- [x] `GET /watchlist` and `GET /signals` API endpoints
+- [x] Dashboard shell with watchlist sidebar and signal cards
+
+### Verify Day 2
+
+```bash
+./signal start
+curl http://localhost:8000/signals
+curl http://localhost:8000/watchlist
+```
+
+Open [http://localhost:3000](http://localhost:3000) — you should see fake signals on the dashboard.
