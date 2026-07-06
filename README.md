@@ -98,3 +98,39 @@ curl http://localhost:8000/watchlist
 ```
 
 Open [http://localhost:3000](http://localhost:3000) — you should see fake signals on the dashboard.
+
+## Day 3 status
+
+- [x] `POST /webhooks/tradingview` endpoint
+- [x] Payload validation (Pydantic schema)
+- [x] Secret validation via `X-Webhook-Secret` header
+- [x] Stores technical signals in `signals` table with `source: tradingview`
+
+### Verify Day 3
+
+```bash
+# 1. Send a fake webhook
+curl -X POST http://localhost:8000/webhooks/tradingview \
+  -H "Content-Type: application/json" \
+  -H "X-Webhook-Secret: dev-secret-change-me" \
+  -d '{
+    "symbol": "NVDA",
+    "signal_type": "buy",
+    "title": "RSI bullish crossover",
+    "summary": "Mock TradingView alert from curl",
+    "confidence": 85
+  }'
+
+# 2. Confirm it appears in the API (newest first)
+curl http://localhost:8000/signals
+```
+
+Expected:
+- `201` response: `{"id":"<uuid>","status":"created"}`
+- New signal at top of `GET /signals` with `"source": "tradingview"`
+- Card visible on [http://localhost:3000](http://localhost:3000) after refresh
+
+Error cases:
+- Missing `X-Webhook-Secret` header → `401 Missing webhook secret`
+- Wrong secret → `401 Invalid webhook secret`
+- Invalid `signal_type` → `422` validation error

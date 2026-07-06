@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     api_host: str = "0.0.0.0"
     api_port: int = 8000
     environment: str = "development"
+    tradingview_webhook_secret: str = "dev-secret-change-me"
 
 
 settings = Settings()

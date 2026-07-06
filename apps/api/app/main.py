@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routes.health import router as health_router
 from app.routes.signals import router as signals_router
 from app.routes.watchlist import router as watchlist_router
+from app.routes.webhooks import router as webhooks_router
 
 app = FastAPI(title="SignalOS API", version="0.1.0")
 
@@ -18,3 +19,4 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(watchlist_router)
 app.include_router(signals_router)
+app.include_router(webhooks_router)
