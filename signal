@@ -75,6 +75,73 @@ read_pid() {
   fi
 }
 
+load_webhook_secret() {
+  local env_file="$API_DIR/.env"
+  if [[ ! -f "$env_file" ]]; then
+    die "missing $env_file — run ./signal start first"
+  fi
+  grep -E '^TRADINGVIEW_WEBHOOK_SECRET=' "$env_file" \
+    | cut -d= -f2- \
+    | tr -d '"' \
+    | tr -d "'" \
+    | head -1
+}
+
+get_ngrok_public_url() {
+  local response url
+  response="$(curl -fsS "http://127.0.0.1:4040/api/tunnels" 2>/dev/null)" || return 1
+  [[ -n "$response" ]] || return 1
+  url="$(printf '%s' "$response" | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+for tunnel in data.get('tunnels', []):
+    candidate = tunnel.get('public_url') or tunnel.get('url') or ''
+    if str(candidate).startswith('https://'):
+        print(candidate)
+        break
+" 2>/dev/null)"
+  [[ "$url" == https://* ]] || return 1
+  printf '%s' "$url"
+}
+
+build_webhook_url() {
+  local public_url="$1"
+  local secret="$2"
+  [[ "$public_url" == https://* ]] || die "invalid ngrok public URL — run ./signal tunnel"
+  printf '%s/webhooks/tradingview?secret=%s' "${public_url%/}" "$secret"
+}
+
+print_webhook_info() {
+  local webhook_url="$1"
+  cat <<EOF
+
+TradingView webhook URL (paste into alert settings):
+
+  $webhook_url
+
+Test webhook:
+
+  ./signal test-webhook
+
+ngrok inspector:
+
+  http://127.0.0.1:4040
+
+EOF
+}
+
+wait_for_ngrok_url() {
+  local _ url
+  for _ in $(seq 1 30); do
+    if url="$(get_ngrok_public_url)"; then
+      printf '%s' "$url"
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
 ensure_env_files() {
   if [[ ! -f "$ROOT_DIR/.env" ]]; then
     log "creating .env from .env.example"
@@ -174,6 +241,103 @@ wait_for_url() {
   log "$name may still be starting — check $RUN_DIR/*.log"
 }
 
+start_ngrok() {
+  command -v ngrok >/dev/null 2>&1 || die "ngrok is not installed (brew install ngrok)"
+
+  local pid public_url secret webhook_url
+  public_url="$(get_ngrok_public_url 2>/dev/null || true)"
+  if [[ -n "$public_url" ]]; then
+    log "reusing existing ngrok tunnel"
+  else
+    pid="$(read_pid "$RUN_DIR/ngrok.pid" || true)"
+    if [[ -n "$pid" ]] && pid_alive "$pid"; then
+      log "ngrok process running (pid $pid) — waiting for public URL"
+    else
+      log "starting ngrok tunnel to port 8000"
+      ngrok http 8000 --log=stdout >>"$RUN_DIR/ngrok.log" 2>&1 &
+      echo $! >"$RUN_DIR/ngrok.pid"
+    fi
+
+    log "waiting for ngrok public URL"
+    public_url="$(wait_for_ngrok_url)" || die "ngrok did not expose a public URL — check $RUN_DIR/ngrok.log"
+  fi
+
+  secret="$(load_webhook_secret)"
+  webhook_url="$(build_webhook_url "$public_url" "$secret")"
+  printf '%s\n' "$webhook_url" >"$RUN_DIR/webhook-url.txt"
+
+  log "ngrok public URL: $public_url"
+  print_webhook_info "$webhook_url"
+}
+
+cmd_tunnel() {
+  if ! service_running "$RUN_DIR/api.pid" 8000; then
+    log "api is not running — starting stack first"
+    cmd_start
+    echo ""
+  fi
+  start_ngrok
+}
+
+cmd_webhook() {
+  local public_url secret webhook_url
+  secret="$(load_webhook_secret)"
+
+  if public_url="$(get_ngrok_public_url)"; then
+    webhook_url="$(build_webhook_url "$public_url" "$secret")"
+    printf '%s\n' "$webhook_url" >"$RUN_DIR/webhook-url.txt"
+    print_webhook_info "$webhook_url"
+    return 0
+  fi
+
+  if [[ -f "$RUN_DIR/webhook-url.txt" ]]; then
+    local cached_url
+    cached_url="$(cat "$RUN_DIR/webhook-url.txt")"
+    if [[ "$cached_url" == https://* ]]; then
+      log "ngrok is not running — showing last known webhook URL"
+      print_webhook_info "$cached_url"
+      log "start a fresh tunnel with: ./signal tunnel"
+      return 0
+    fi
+    rm -f "$RUN_DIR/webhook-url.txt"
+  fi
+
+  die "no ngrok tunnel found — run ./signal tunnel"
+}
+
+cmd_test_webhook() {
+  local webhook_url secret response public_url cached_url
+  secret="$(load_webhook_secret)"
+
+  if public_url="$(get_ngrok_public_url 2>/dev/null || true)" && [[ -n "$public_url" ]]; then
+    webhook_url="$(build_webhook_url "$public_url" "$secret")"
+    printf '%s\n' "$webhook_url" >"$RUN_DIR/webhook-url.txt"
+  elif [[ -f "$RUN_DIR/webhook-url.txt" ]]; then
+    cached_url="$(cat "$RUN_DIR/webhook-url.txt")"
+    if [[ "$cached_url" == https://* ]]; then
+      webhook_url="$cached_url"
+    else
+      die "cached webhook URL is invalid — run ./signal tunnel"
+    fi
+  else
+    die "no webhook URL available — run ./signal tunnel"
+  fi
+
+  log "sending test webhook"
+  response="$(curl -fsS -X POST "$webhook_url" \
+    -H "Content-Type: application/json" \
+    -d "{
+      \"symbol\": \"NVDA\",
+      \"signal_type\": \"buy\",
+      \"title\": \"Test alert\",
+      \"summary\": \"Sent by ./signal test-webhook\",
+      \"confidence\": 85
+    }")" || die "webhook test failed — check secret and ./signal status"
+
+  log "response: $response"
+  log "check dashboard: http://localhost:3000"
+}
+
 cmd_start() {
   command -v docker >/dev/null 2>&1 || die "docker is not installed"
   command -v python3 >/dev/null 2>&1 || die "python3 is not installed"
@@ -198,6 +362,7 @@ SignalOS is running.
         $RUN_DIR/web.log
 
   Stop: ./signal stop
+  Tunnel: ./signal tunnel
 
 EOF
 }
@@ -229,7 +394,8 @@ stop_process() {
 cmd_stop() {
   stop_process "api" "$RUN_DIR/api.pid" 8000
   stop_process "web" "$RUN_DIR/web.pid" 3000
-  log "api and web stopped (postgres left running — use 'docker compose down' to stop it)"
+  stop_process "ngrok" "$RUN_DIR/ngrok.pid" 4040
+  log "api, web, and ngrok stopped (postgres left running — use 'docker compose down' to stop it)"
 }
 
 cmd_status() {
@@ -263,6 +429,16 @@ cmd_status() {
   else
     log "postgres: stopped"
   fi
+
+  if [[ -n "$(read_pid "$RUN_DIR/ngrok.pid" || true)" ]] && pid_alive "$(read_pid "$RUN_DIR/ngrok.pid")"; then
+    if public_url="$(get_ngrok_public_url 2>/dev/null || true)"; then
+      log "ngrok: running ($public_url)"
+    else
+      log "ngrok: running (URL pending)"
+    fi
+  else
+    log "ngrok: stopped"
+  fi
 }
 
 usage() {
@@ -270,9 +446,12 @@ usage() {
 Usage: ./signal <command>
 
 Commands:
-  start    Start postgres, api, and web
-  stop     Stop api and web
-  status   Show what is running
+  start          Start postgres, api, and web
+  stop           Stop api, web, and ngrok
+  status         Show what is running
+  tunnel         Start ngrok and print TradingView webhook URL
+  webhook        Show current TradingView webhook URL
+  test-webhook   Send a test alert through the tunnel
 
 EOF
 }
@@ -283,6 +462,9 @@ main() {
     start) cmd_start ;;
     stop) cmd_stop ;;
     status) cmd_status ;;
+    tunnel) cmd_tunnel ;;
+    webhook) cmd_webhook ;;
+    test-webhook) cmd_test_webhook ;;
     "" | -h | --help | help) usage ;;
     *) die "unknown command: $cmd (try ./signal start)" ;;
   esac

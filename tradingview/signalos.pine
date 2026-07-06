@@ -1,0 +1,100 @@
+//@version=5
+indicator("SignalOS Technical Signals", overlay=true, max_labels_count=500)
+
+// ── Inputs ──────────────────────────────────────────────────────────────────
+enableEma       = input.bool(true,  "Enable EMA signals")
+emaFastLen      = input.int(9,      "EMA fast length",   minval=1)
+emaSlowLen      = input.int(21,     "EMA slow length",   minval=1)
+
+enableRsi       = input.bool(true,  "Enable RSI signals")
+rsiLen          = input.int(14,     "RSI length",        minval=1)
+rsiOversold     = input.int(30,     "RSI oversold",      minval=1, maxval=50)
+rsiOverbought   = input.int(70,     "RSI overbought",    minval=50, maxval=99)
+
+enableMacd      = input.bool(true,  "Enable MACD signals")
+macdFast        = input.int(12,     "MACD fast",         minval=1)
+macdSlow        = input.int(26,     "MACD slow",         minval=1)
+macdSignal      = input.int(9,      "MACD signal",       minval=1)
+
+enableRelVol    = input.bool(true,  "Enable relative volume signals")
+relVolLen       = input.int(20,     "Volume SMA length", minval=1)
+relVolThreshold = input.float(2.0,  "Relative volume threshold", minval=1.0, step=0.1)
+
+// ── JSON alert helper ───────────────────────────────────────────────────────
+makeAlertJson(signalType, signalTitle, signalSummary, confidence) =>
+    '{"symbol":"' + syminfo.ticker +
+     '","signal_type":"' + signalType +
+     '","title":"' + signalTitle +
+     '","summary":"' + signalSummary +
+     '","confidence":' + str.tostring(confidence) + '}'
+
+// ── EMA ─────────────────────────────────────────────────────────────────────
+emaFast = ta.ema(close, emaFastLen)
+emaSlow = ta.ema(close, emaSlowLen)
+emaBuy  = enableEma and ta.crossover(emaFast, emaSlow)
+emaSell = enableEma and ta.crossunder(emaFast, emaSlow)
+
+plotshape(emaBuy,  title="EMA Buy",  style=shape.triangleup,   location=location.belowbar, color=color.new(color.blue,   0), size=size.small, text="EMA")
+plotshape(emaSell, title="EMA Sell", style=shape.triangledown, location=location.abovebar, color=color.new(color.blue,   0), size=size.small, text="EMA")
+
+if emaBuy
+    alert(makeAlertJson("buy", "EMA bullish crossover",
+         "EMA(" + str.tostring(emaFastLen) + ") crossed above EMA(" + str.tostring(emaSlowLen) + ")", 75),
+         alert.freq_once_per_bar_close)
+if emaSell
+    alert(makeAlertJson("sell", "EMA bearish crossover",
+         "EMA(" + str.tostring(emaFastLen) + ") crossed below EMA(" + str.tostring(emaSlowLen) + ")", 75),
+         alert.freq_once_per_bar_close)
+
+// ── RSI ─────────────────────────────────────────────────────────────────────
+rsiVal  = ta.rsi(close, rsiLen)
+rsiBuy  = enableRsi and ta.crossover(rsiVal, rsiOversold)
+rsiSell = enableRsi and ta.crossunder(rsiVal, rsiOverbought)
+
+plotshape(rsiBuy,  title="RSI Buy",  style=shape.circle, location=location.belowbar, color=color.new(color.orange, 0), size=size.tiny, text="RSI")
+plotshape(rsiSell, title="RSI Sell", style=shape.circle, location=location.abovebar, color=color.new(color.orange, 0), size=size.tiny, text="RSI")
+
+if rsiBuy
+    alert(makeAlertJson("buy", "RSI bullish crossover",
+         "RSI(" + str.tostring(rsiLen) + ") crossed above " + str.tostring(rsiOversold), 70),
+         alert.freq_once_per_bar_close)
+if rsiSell
+    alert(makeAlertJson("sell", "RSI bearish crossover",
+         "RSI(" + str.tostring(rsiLen) + ") crossed below " + str.tostring(rsiOverbought), 70),
+         alert.freq_once_per_bar_close)
+
+// ── MACD ────────────────────────────────────────────────────────────────────
+[macdLine, signalLine, _] = ta.macd(close, macdFast, macdSlow, macdSignal)
+macdBuy  = enableMacd and ta.crossover(macdLine, signalLine)
+macdSell = enableMacd and ta.crossunder(macdLine, signalLine)
+
+plotshape(macdBuy,  title="MACD Buy",  style=shape.diamond, location=location.belowbar, color=color.new(color.purple, 0), size=size.tiny, text="MACD")
+plotshape(macdSell, title="MACD Sell", style=shape.diamond, location=location.abovebar, color=color.new(color.purple, 0), size=size.tiny, text="MACD")
+
+if macdBuy
+    alert(makeAlertJson("buy", "MACD bullish crossover",
+         "MACD line crossed above signal line", 72),
+         alert.freq_once_per_bar_close)
+if macdSell
+    alert(makeAlertJson("sell", "MACD bearish crossover",
+         "MACD line crossed below signal line", 72),
+         alert.freq_once_per_bar_close)
+
+// ── Relative volume ─────────────────────────────────────────────────────────
+volSma    = ta.sma(volume, relVolLen)
+relVol    = volSma > 0 ? volume / volSma : 0.0
+isUpBar   = close >= open
+relVolBuy  = enableRelVol and relVol > relVolThreshold and isUpBar
+relVolSell = enableRelVol and relVol > relVolThreshold and not isUpBar
+
+plotshape(relVolBuy,  title="RelVol Buy",  style=shape.square, location=location.belowbar, color=color.new(color.green, 0), size=size.tiny, text="VOL")
+plotshape(relVolSell, title="RelVol Sell", style=shape.square, location=location.abovebar, color=color.new(color.green, 0), size=size.tiny, text="VOL")
+
+if relVolBuy
+    alert(makeAlertJson("buy", "Relative volume spike (bullish)",
+         "Volume " + str.tostring(relVol, "#.##") + "x above " + str.tostring(relVolLen) + "-bar average on up bar", 68),
+         alert.freq_once_per_bar_close)
+if relVolSell
+    alert(makeAlertJson("sell", "Relative volume spike (bearish)",
+         "Volume " + str.tostring(relVol, "#.##") + "x above " + str.tostring(relVolLen) + "-bar average on down bar", 68),
+         alert.freq_once_per_bar_close)

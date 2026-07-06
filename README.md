@@ -17,6 +17,13 @@ SignalOS is an AI market-intelligence and paper-trading signal system that combi
 
 That starts Postgres (Docker), runs migrations, and launches the API and web app. Stop with `./signal stop`. Check `./signal status` anytime.
 
+For TradingView webhook testing:
+
+```bash
+./signal tunnel        # start ngrok + print webhook URL (secret from apps/api/.env)
+./signal test-webhook  # send a test alert
+```
+
 ### Manual setup
 
 ### 1. Environment
@@ -71,6 +78,8 @@ stock-project/
   apps/
     api/          # FastAPI backend
     web/          # Next.js frontend
+  tradingview/    # Pine Script indicator
+  docs/           # TradingView alert docs
   docker-compose.yml
   .env.example
 ```
@@ -134,3 +143,29 @@ Error cases:
 - Missing `X-Webhook-Secret` header → `401 Missing webhook secret`
 - Wrong secret → `401 Invalid webhook secret`
 - Invalid `signal_type` → `422` validation error
+
+## Day 4 status
+
+- [x] EMA, RSI, MACD, and relative-volume signals in Pine Script
+- [x] Chart markers for each signal type
+- [x] JSON alert strings matching webhook schema
+- [x] Webhook auth supports `?secret=` query param (TradingView compatible)
+- [x] Alert payload format documented in [docs/tradingview-alerts.md](docs/tradingview-alerts.md)
+
+### Verify Day 4
+
+1. Add [`tradingview/signalos.pine`](tradingview/signalos.pine) to a TradingView chart — confirm markers appear.
+2. Follow [docs/tradingview-alerts.md](docs/tradingview-alerts.md) to set up a webhook alert with ngrok.
+3. Or test query-param auth locally:
+
+```bash
+curl -X POST "http://localhost:8000/webhooks/tradingview?secret=dev-secret-change-me" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "symbol": "NVDA",
+    "signal_type": "buy",
+    "title": "EMA bullish crossover",
+    "summary": "EMA(9) crossed above EMA(21)",
+    "confidence": 75
+  }'
+```
