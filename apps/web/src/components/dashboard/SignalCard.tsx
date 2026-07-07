@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import type { Signal } from "@/types/signals";
 
 type SignalCardProps = {
@@ -19,7 +21,10 @@ function formatRelativeTime(iso: string) {
 
 export function SignalCard({ signal }: SignalCardProps) {
   return (
-    <article className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+    <Link
+      href={`/signals/${signal.id}`}
+      className="block rounded-xl border border-zinc-200 bg-white p-5 shadow-sm transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-semibold text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
           {signal.symbol}
@@ -61,6 +66,6 @@ export function SignalCard({ signal }: SignalCardProps) {
           {formatRelativeTime(signal.created_at)}
         </time>
       </div>
-    </article>
+    </Link>
   );
 }

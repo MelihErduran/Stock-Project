@@ -72,3 +72,27 @@ def test_fusion_cautious_bearish_label():
     fusion = fallback_fusion_v0(technical)
     assert fusion.signal_label == "cautious_bearish"
     assert fusion.recommended_mode == "paper_trade_only"
+
+
+def test_fusion_v1_blends_technical_and_news():
+    from agents.fallback import fallback_fusion_v1
+
+    technical = AgentOutput(
+        agent_name="technical_agent",
+        symbol="NVDA",
+        score=80,
+        confidence=0.8,
+        summary="Strong technicals.",
+    )
+    news = AgentOutput(
+        agent_name="news_agent",
+        symbol="NVDA",
+        score=40,
+        confidence=0.6,
+        summary="Mildly positive news.",
+    )
+    fusion = fallback_fusion_v1(technical, news)
+    # (0.30*80 + 0.20*40) / 0.50 = 64
+    assert fusion.final_score == 64
+    assert fusion.signal_label == "cautious_bullish"
+    assert "news" in fusion.explanation.lower() or "Mildly" in fusion.explanation

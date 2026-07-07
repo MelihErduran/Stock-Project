@@ -195,3 +195,31 @@ export DYLD_LIBRARY_PATH="/opt/homebrew/opt/expat/lib"
 cd apps/agents && ../api/.venv/bin/python -m pytest tests/
 cd apps/api && .venv/bin/python -m pytest tests/
 ```
+
+## Day 6 status
+
+- [x] Finnhub news fetcher with freshness filter
+- [x] News Agent (Gemini ADK + rule-based fallback)
+- [x] Fusion v1 (technical + news weighted blend)
+- [x] Orchestrator persists `technical_agent`, `news_agent`, `fusion_agent` outputs
+- [x] `GET /signals/{id}` detail API
+- [x] Signal detail page at `/signals/[id]` with News Agent section + source links
+- [x] Documented in [docs/agents/news-provider.md](docs/agents/news-provider.md)
+
+### Verify Day 6
+
+```bash
+# Add to apps/api/.env:
+# FINNHUB_API_KEY=your-finnhub-key
+# GEMINI_API_KEY=your-gemini-key
+
+./signal stop && ./signal start
+./signal test-webhook
+sleep 3
+open http://localhost:3000        # click newest signal card
+```
+
+Expected:
+- Detail page shows **News Agent** summary, score, catalyst, and source links
+- `curl http://localhost:8000/signals/<uuid>` returns `agent_outputs` including `news_agent`
+- Three agent output rows per webhook signal run in Postgres

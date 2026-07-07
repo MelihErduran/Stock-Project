@@ -1,6 +1,8 @@
-from agents.fallback import fallback_fusion_v0
-from agents.fusion_result import FusionResult
+import json
+
 from agents.base import AgentOutput
+from agents.fallback import fallback_fusion_v1
+from agents.fusion_result import FusionResult
 
 
 def run_fusion_v0(
@@ -10,6 +12,8 @@ def run_fusion_v0(
     model: str = "gemini-2.5-flash",
 ) -> FusionResult:
     if not api_key:
+        from agents.fallback import fallback_fusion_v0
+
         return fallback_fusion_v0(technical)
 
     try:
@@ -25,4 +29,35 @@ def run_fusion_v0(
             model=model,
         )
     except Exception:
+        from agents.fallback import fallback_fusion_v0
+
         return fallback_fusion_v0(technical)
+
+
+def run_fusion_v1(
+    technical: AgentOutput,
+    news: AgentOutput,
+    *,
+    api_key: str | None = None,
+    model: str = "gemini-2.5-flash",
+) -> FusionResult:
+    if not api_key:
+        return fallback_fusion_v1(technical, news)
+
+    try:
+        from agents.llm_runner import run_structured_agent
+
+        payload = json.dumps(
+            {"technical_agent": technical.model_dump(), "news_agent": news.model_dump()}
+        )
+        return run_structured_agent(
+            name="fusion_agent",
+            instruction_path="fusion_agent_v1.md",
+            user_message=payload,
+            output_schema=FusionResult,
+            output_key="fusion_output",
+            api_key=api_key,
+            model=model,
+        )
+    except Exception:
+        return fallback_fusion_v1(technical, news)

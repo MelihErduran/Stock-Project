@@ -1,5 +1,6 @@
 import type {
   HealthResponse,
+  SignalDetailResponse,
   SignalsResponse,
   TechnicalSignalsResponse,
   WatchlistResponse,
@@ -31,6 +32,10 @@ export async function fetchSignals(): Promise<SignalsResponse> {
 
 export async function fetchTechnicalSignals(): Promise<TechnicalSignalsResponse> {
   return apiFetch<TechnicalSignalsResponse>("/admin/technical-signals");
+}
+
+export async function fetchSignalDetail(id: string): Promise<SignalDetailResponse> {
+  return apiFetch<SignalDetailResponse>(`/signals/${id}`);
 }
 
 export type { HealthResponse } from "@/types/signals";

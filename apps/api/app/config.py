@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     tradingview_webhook_secret: str = "dev-secret-change-me"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    finnhub_api_key: str = ""
+    news_lookback_days: int = 7
 
 
 settings = Settings()

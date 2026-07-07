@@ -1,7 +1,13 @@
 import logging
 from decimal import Decimal
 
-from agents import run_fusion_v0, run_technical_agent
+from agents import (
+    fetch_company_news,
+    run_fusion_v1,
+    run_news_agent,
+    run_technical_agent,
+)
+from agents.base import AgentOutput
 from agents.technical_input import TechnicalSignalInput
 from sqlalchemy.orm import Session
 
@@ -40,7 +46,7 @@ def _store_agent_output(
     db: Session,
     *,
     signal_run_id,
-    agent_output,
+    agent_output: AgentOutput,
 ) -> None:
     sources = [source.model_dump() for source in agent_output.sources]
     record = AgentOutputRecord(
@@ -88,7 +94,25 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
         _technical_input(technical_signal),
         **agent_kwargs,
     )
-    fusion_result = run_fusion_v0(technical_output, **agent_kwargs)
+
+    finnhub_key = settings.finnhub_api_key.strip()
+    articles = fetch_company_news(
+        technical_signal.symbol,
+        finnhub_key,
+        days_back=settings.news_lookback_days,
+    )
+    logger.info(
+        "news fetch for %s: %d articles",
+        technical_signal.symbol,
+        len(articles),
+    )
+
+    news_output = run_news_agent(
+        technical_signal.symbol,
+        articles,
+        **agent_kwargs,
+    )
+    fusion_result = run_fusion_v1(technical_output, news_output, **agent_kwargs)
 
     signal_run = SignalRun(
         technical_signal_id=technical_signal.id,
@@ -108,6 +132,11 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
         db,
         signal_run_id=signal_run.id,
         agent_output=technical_output,
+    )
+    _store_agent_output(
+        db,
+        signal_run_id=signal_run.id,
+        agent_output=news_output,
     )
     _store_fusion_output(
         db,
