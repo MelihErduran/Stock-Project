@@ -1,0 +1,100 @@
+[
+  {
+    "name": "FOMC Rate Decision",
+    "event_type": "fomc",
+    "event_date": "2026-01-29",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "FOMC Rate Decision",
+    "event_type": "fomc",
+    "event_date": "2026-03-19",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "FOMC Rate Decision",
+    "event_type": "fomc",
+    "event_date": "2026-05-07",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "FOMC Rate Decision",
+    "event_type": "fomc",
+    "event_date": "2026-06-18",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "FOMC Rate Decision",
+    "event_type": "fomc",
+    "event_date": "2026-07-30",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "FOMC Rate Decision",
+    "event_type": "fomc",
+    "event_date": "2026-09-17",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "FOMC Rate Decision",
+    "event_type": "fomc",
+    "event_date": "2026-11-05",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "FOMC Rate Decision",
+    "event_type": "fomc",
+    "event_date": "2026-12-10",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "US CPI Release",
+    "event_type": "cpi",
+    "event_date": "2026-07-15",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "US CPI Release",
+    "event_type": "cpi",
+    "event_date": "2026-08-12",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "US Nonfarm Payrolls",
+    "event_type": "jobs",
+    "event_date": "2026-07-03",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "US Nonfarm Payrolls",
+    "event_type": "jobs",
+    "event_date": "2026-08-01",
+    "impact": "high",
+    "source": "seed"
+  },
+  {
+    "name": "US PCE Price Index",
+    "event_type": "pce",
+    "event_date": "2026-07-31",
+    "impact": "medium",
+    "source": "seed"
+  },
+  {
+    "name": "US PCE Price Index",
+    "event_type": "pce",
+    "event_date": "2026-08-29",
+    "impact": "medium",
+    "source": "seed"
+  }
+]

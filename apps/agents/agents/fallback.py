@@ -1,5 +1,9 @@
+from datetime import datetime
+
 from agents.base import AgentOutput, AgentSource
 from agents.fusion_result import FusionResult
+from agents.macro_calendar import MacroEvent, hours_until_event
+from agents.macro_output import MacroAgentOutput
 from agents.news_fetcher import NewsArticle
 from agents.news_output import NewsAgentOutput
 from agents.technical_input import TechnicalSignalInput
@@ -231,6 +235,152 @@ def fallback_fusion_v1(technical: AgentOutput, news: AgentOutput) -> FusionResul
         confidence=_fusion_confidence(technical, news),
         explanation=explanation.strip(),
         risk_level=_fusion_risk_level(technical, news),
+        invalidation_condition=_invalidation(technical),
+        recommended_mode="paper_trade_only",
+    )
+
+
+def _events_payload(events: list[MacroEvent]) -> list[dict]:
+    return [event.model_dump(mode="json") for event in events]
+
+
+def fallback_macro_agent(
+    symbol: str,
+    events: list[MacroEvent],
+    bar_time: datetime,
+) -> MacroAgentOutput:
+    upcoming = _events_payload(events)
+    if not events:
+        return MacroAgentOutput(
+            agent_name="macro_agent",
+            symbol=symbol,
+            score=0,
+            confidence=0.5,
+            summary="No major US macro releases in the lookahead window.",
+            positive_factors=[],
+            negative_factors=[],
+            risk_flags=[],
+            sources=[
+                AgentSource(
+                    title="Federal Reserve FOMC calendar",
+                    url="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+                )
+            ],
+            needs_human_review=False,
+            regime_label="neutral",
+            upcoming_events=upcoming,
+        )
+
+    risk_flags: list[str] = []
+    regime_label = "neutral"
+    score = 0
+
+    for event in events:
+        hours = hours_until_event(bar_time, event)
+        if hours < 0:
+            continue
+        if event.event_type == "fomc" and hours <= 24:
+            regime_label = "event_risk_high"
+            score = -60
+            risk_flags.append(
+                f"FOMC decision within {max(0, round(hours))} hours: {event.name}"
+            )
+            break
+        if event.event_type in {"cpi", "jobs"} and hours <= 48:
+            regime_label = "risk_off"
+            score = min(score, -35)
+            risk_flags.append(
+                f"{event.name} within {max(0, round(hours))} hours"
+            )
+        elif event.impact == "high" and hours <= 48:
+            score = min(score, -20)
+            risk_flags.append(f"High-impact event soon: {event.name}")
+
+    if regime_label == "neutral" and not risk_flags:
+        summary = (
+            f"Macro window for {symbol} has {len(events)} upcoming releases; "
+            "no immediate high-risk Fed window."
+        )
+    elif regime_label == "event_risk_high":
+        summary = (
+            f"Elevated macro risk for {symbol}: FOMC decision is imminent. "
+            "Consider reduced conviction or paper-trade only."
+        )
+    else:
+        summary = (
+            f"Macro backdrop for {symbol} is cautious with major data releases approaching."
+        )
+
+    return MacroAgentOutput(
+        agent_name="macro_agent",
+        symbol=symbol,
+        score=max(-100, min(100, score)),
+        confidence=0.7 if risk_flags else 0.5,
+        summary=summary,
+        positive_factors=[],
+        negative_factors=risk_flags[:3],
+        risk_flags=risk_flags,
+        sources=[
+            AgentSource(
+                title="Federal Reserve FOMC calendar",
+                url="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+            ),
+            AgentSource(
+                title="BLS release schedule",
+                url="https://www.bls.gov/schedule/",
+            ),
+        ],
+        needs_human_review=regime_label == "event_risk_high",
+        regime_label=regime_label,  # type: ignore[arg-type]
+        upcoming_events=upcoming,
+    )
+
+
+def _fusion_confidence_v2(
+    technical: AgentOutput,
+    news: AgentOutput,
+    macro: MacroAgentOutput,
+) -> float:
+    confidences = [c for c in (technical.confidence, news.confidence, macro.confidence) if c > 0]
+    if not confidences:
+        return technical.confidence
+    blended = sum(confidences) / len(confidences)
+    if macro.regime_label == "event_risk_high":
+        blended = min(blended, 0.55)
+    return round(min(1.0, blended), 2)
+
+
+def _fusion_risk_level_v2(
+    technical: AgentOutput,
+    news: AgentOutput,
+    macro: MacroAgentOutput,
+) -> str:
+    if macro.regime_label == "event_risk_high":
+        return "high"
+    if macro.risk_flags or macro.regime_label == "risk_off":
+        return "medium"
+    return _fusion_risk_level(technical, news)
+
+
+def fallback_fusion_v2(
+    technical: AgentOutput,
+    news: AgentOutput,
+    macro: MacroAgentOutput,
+) -> FusionResult:
+    # Day 7: technical + news + macro; renormalize 0.30 + 0.20 + 0.15 weights.
+    weighted = 0.30 * technical.score + 0.20 * news.score + 0.15 * macro.score
+    final_score = max(-100, min(100, round(weighted / 0.65)))
+    parts = [technical.summary]
+    if news.summary and news.confidence > 0:
+        parts.append(news.summary)
+    if macro.summary:
+        parts.append(macro.summary)
+    return FusionResult(
+        final_score=final_score,
+        signal_label=_signal_label(final_score),
+        confidence=_fusion_confidence_v2(technical, news, macro),
+        explanation=" ".join(parts).strip(),
+        risk_level=_fusion_risk_level_v2(technical, news, macro),
         invalidation_condition=_invalidation(technical),
         recommended_mode="paper_trade_only",
     )

@@ -23,6 +23,147 @@ function scoreBar(score: number) {
   );
 }
 
+function MacroAgentSection({ output }: { output: AgentOutputView }) {
+  const regimeLabel =
+    typeof output.raw_json.regime_label === "string"
+      ? output.raw_json.regime_label
+      : "neutral";
+  const upcomingEvents = Array.isArray(output.raw_json.upcoming_events)
+    ? (output.raw_json.upcoming_events as Array<{
+        name?: string;
+        event_date?: string;
+        event_type?: string;
+        impact?: string;
+      }>)
+    : [];
+  const hasRiskWarning =
+    regimeLabel === "event_risk_high" || output.risks.length > 0;
+
+  const regimeBadgeClass =
+    regimeLabel === "event_risk_high"
+      ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
+      : regimeLabel === "risk_off"
+        ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+        : regimeLabel === "risk_on"
+          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+          : "bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300";
+
+  return (
+    <section className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+      {hasRiskWarning ? (
+        <div
+          className={`mb-4 rounded-lg border px-4 py-3 text-sm ${
+            regimeLabel === "event_risk_high"
+              ? "border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+              : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+          }`}
+        >
+          <p className="font-semibold">Macro risk warning</p>
+          {output.risks.length > 0 ? (
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {output.risks.map((flag, index) => (
+                <li key={`${flag}-${index}`}>{flag}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1">
+              Elevated macro event risk detected near this signal.
+            </p>
+          )}
+        </div>
+      ) : null}
+
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
+          Macro / Fed Agent
+        </h2>
+        <span
+          className={`rounded-md px-2 py-0.5 text-xs font-medium ${regimeBadgeClass}`}
+        >
+          {regimeLabel.replace(/_/g, " ")}
+        </span>
+      </div>
+
+      <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+        {output.summary}
+      </p>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <div className="mb-1 flex justify-between text-xs text-zinc-500">
+            <span>Macro score</span>
+            <span>{output.score}</span>
+          </div>
+          {scoreBar(output.score)}
+        </div>
+        <div>
+          <div className="mb-1 flex justify-between text-xs text-zinc-500">
+            <span>Confidence</span>
+            <span>{Math.round(output.confidence * 100)}%</span>
+          </div>
+          {scoreBar(Math.round(output.confidence * 100))}
+        </div>
+      </div>
+
+      {upcomingEvents.length > 0 ? (
+        <div className="mt-5">
+          <h3 className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+            Upcoming events
+          </h3>
+          <ul className="mt-2 space-y-2">
+            {upcomingEvents.map((event, index) => (
+              <li
+                key={`${event.name}-${event.event_date}-${index}`}
+                className="flex flex-wrap items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"
+              >
+                <span className="font-medium">{event.name ?? "Event"}</span>
+                {event.event_date ? (
+                  <span className="text-xs text-zinc-500">
+                    {new Date(event.event_date).toLocaleDateString()}
+                  </span>
+                ) : null}
+                {event.impact ? (
+                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
+                    {event.impact}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {output.sources.length > 0 ? (
+        <div className="mt-5">
+          <h3 className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+            Sources
+          </h3>
+          <ul className="mt-2 space-y-2">
+            {output.sources.map((source, index) => (
+              <li key={`${source.title}-${index}`} className="text-sm">
+                {source.url ? (
+                  <a
+                    href={source.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 underline dark:text-blue-400"
+                  >
+                    {source.title}
+                  </a>
+                ) : (
+                  <span className="text-zinc-700 dark:text-zinc-300">
+                    {source.title}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function NewsAgentSection({ output }: { output: AgentOutputView }) {
   const catalyst =
     typeof output.raw_json.catalyst === "string"
@@ -126,7 +267,10 @@ export default async function SignalDetailPage({ params }: PageProps) {
 
   const { signal, agent_outputs } = detail;
   const newsOutput = agent_outputs.find((o) => o.agent_name === "news_agent");
-  const otherAgents = agent_outputs.filter((o) => o.agent_name !== "news_agent");
+  const macroOutput = agent_outputs.find((o) => o.agent_name === "macro_agent");
+  const otherAgents = agent_outputs.filter(
+    (o) => o.agent_name !== "news_agent" && o.agent_name !== "macro_agent",
+  );
 
   return (
     <div className="min-h-full bg-zinc-50 px-6 py-8 font-sans dark:bg-black">
@@ -165,6 +309,12 @@ export default async function SignalDetailPage({ params }: PageProps) {
             <NewsAgentSection output={newsOutput} />
           ) : (
             <p className="text-sm text-zinc-500">No news agent output for this signal.</p>
+          )}
+
+          {macroOutput ? (
+            <MacroAgentSection output={macroOutput} />
+          ) : (
+            <p className="text-sm text-zinc-500">No macro agent output for this signal.</p>
           )}
 
           {otherAgents.length > 0 ? (

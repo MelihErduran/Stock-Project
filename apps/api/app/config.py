@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     finnhub_api_key: str = ""
     news_lookback_days: int = 7
+    macro_lookahead_days: int = 14
 
 
 settings = Settings()

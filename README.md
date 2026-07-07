@@ -223,3 +223,34 @@ Expected:
 - Detail page shows **News Agent** summary, score, catalyst, and source links
 - `curl http://localhost:8000/signals/<uuid>` returns `agent_outputs` including `news_agent`
 - Three agent output rows per webhook signal run in Postgres
+
+## Day 7 status
+
+- [x] Hybrid macro calendar (seeded FOMC/CPI/jobs + optional Finnhub economic calendar)
+- [x] Macro/Fed Agent with `regime_label` and `risk_flags`
+- [x] Fusion v2 (technical + news + macro weighted blend)
+- [x] Orchestrator persists `technical_agent`, `news_agent`, `macro_agent`, `fusion_agent` outputs
+- [x] Signal detail page Macro/Fed section with risk warning banner
+- [x] Documented in [docs/agents/macro-calendar.md](docs/agents/macro-calendar.md)
+
+### Verify Day 7
+
+```bash
+# apps/api/.env should include:
+# FINNHUB_API_KEY=your-finnhub-key
+# GEMINI_API_KEY=your-gemini-key
+# MACRO_LOOKAHEAD_DAYS=14  (optional)
+
+./signal stop && ./signal start
+./signal test-webhook
+sleep 3
+open http://localhost:3000        # click newest signal card
+```
+
+Expected:
+- Detail page shows **Macro / Fed Agent** with regime badge and upcoming events
+- Amber/red **Macro risk warning** banner when CPI/FOMC is near the signal bar time
+- `curl http://localhost:8000/signals/<uuid>` returns `agent_outputs` including `macro_agent`
+- Four agent output rows per webhook signal run in Postgres
+
+To force a visible warning during dev, use a `bar_time` within 48h of a seeded CPI date (e.g. Jul 13–15, 2026) or within 24h of FOMC (Jul 29–30, 2026). See [docs/agents/macro-calendar.md](docs/agents/macro-calendar.md).
