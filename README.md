@@ -254,3 +254,34 @@ Expected:
 - Four agent output rows per webhook signal run in Postgres
 
 To force a visible warning during dev, use a `bar_time` within 48h of a seeded CPI date (e.g. Jul 13–15, 2026) or within 24h of FOMC (Jul 29–30, 2026). See [docs/agents/macro-calendar.md](docs/agents/macro-calendar.md).
+
+## Day 8 status
+
+- [x] Hybrid fundamentals fetcher (Finnhub metrics/earnings + seeded MVP tickers)
+- [x] Fundamentals Agent with `quality_label`, score, and `earnings_risk_flag`
+- [x] Fusion v3 (technical + news + macro + fundamentals weighted blend)
+- [x] Orchestrator persists `technical_agent`, `news_agent`, `macro_agent`, `fundamentals_agent`, `fusion_agent` outputs
+- [x] Signal detail page Fundamentals section with quality badge and earnings warning
+- [x] Documented in [docs/agents/fundamentals-provider.md](docs/agents/fundamentals-provider.md)
+
+### Verify Day 8
+
+```bash
+# apps/api/.env should include:
+# FINNHUB_API_KEY=your-finnhub-key
+# GEMINI_API_KEY=your-gemini-key
+# EARNINGS_RISK_HOURS=48  (optional)
+
+./signal stop && ./signal start
+./signal test-webhook
+sleep 3
+open http://localhost:3000        # click newest signal card
+```
+
+Expected:
+- Detail page shows **Fundamentals Agent** with quality badge and key metrics grid
+- Amber **Earnings risk warning** banner when earnings are within 48h of signal `bar_time`
+- `curl http://localhost:8000/signals/<uuid>` returns `agent_outputs` including `fundamentals_agent`
+- Five agent output rows per webhook signal run in Postgres
+
+To force an earnings warning, send a webhook with `bar_time` within 48h of a seeded earnings date (e.g. NVDA `2026-08-26` for Aug 27 earnings). See [docs/agents/fundamentals-provider.md](docs/agents/fundamentals-provider.md).

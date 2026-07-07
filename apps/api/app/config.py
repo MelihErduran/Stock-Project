@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     finnhub_api_key: str = ""
     news_lookback_days: int = 7
     macro_lookahead_days: int = 14
+    earnings_risk_hours: int = 48
 
 
 settings = Settings()

@@ -1,6 +1,9 @@
 from agents.base import AgentOutput, AgentSource
-from agents.fusion_agent import run_fusion_v0, run_fusion_v1, run_fusion_v2
+from agents.fusion_agent import run_fusion_v0, run_fusion_v1, run_fusion_v2, run_fusion_v3
 from agents.fusion_result import FusionResult
+from agents.fundamentals_agent import run_fundamentals_agent
+from agents.fundamentals_fetcher import FundamentalsSnapshot, fetch_fundamentals
+from agents.fundamentals_output import FundamentalsAgentOutput
 from agents.macro_agent import run_macro_agent
 from agents.macro_calendar import MacroEvent, get_upcoming_macro_events
 from agents.macro_output import MacroAgentOutput
@@ -14,16 +17,21 @@ __all__ = [
     "AgentOutput",
     "AgentSource",
     "FusionResult",
+    "FundamentalsAgentOutput",
+    "FundamentalsSnapshot",
     "MacroAgentOutput",
     "MacroEvent",
     "NewsAgentOutput",
     "NewsArticle",
     "TechnicalSignalInput",
     "fetch_company_news",
+    "fetch_fundamentals",
     "get_upcoming_macro_events",
     "run_fusion_v0",
     "run_fusion_v1",
     "run_fusion_v2",
+    "run_fusion_v3",
+    "run_fundamentals_agent",
     "run_macro_agent",
     "run_news_agent",
     "run_technical_agent",

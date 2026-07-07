@@ -3,8 +3,10 @@ from decimal import Decimal
 
 from agents import (
     fetch_company_news,
+    fetch_fundamentals,
     get_upcoming_macro_events,
-    run_fusion_v2,
+    run_fusion_v3,
+    run_fundamentals_agent,
     run_macro_agent,
     run_news_agent,
     run_technical_agent,
@@ -133,10 +135,30 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
         macro_output.regime_label,
     )
 
-    fusion_result = run_fusion_v2(
+    fundamentals_snapshot = fetch_fundamentals(
+        technical_signal.symbol,
+        technical_signal.bar_time,
+        finnhub_api_key=finnhub_key,
+    )
+    fundamentals_output = run_fundamentals_agent(
+        technical_signal.symbol,
+        fundamentals_snapshot,
+        technical_signal.bar_time,
+        earnings_risk_hours=settings.earnings_risk_hours,
+        **agent_kwargs,
+    )
+    logger.info(
+        "fundamentals for %s: quality=%s, earnings_risk=%s",
+        technical_signal.symbol,
+        fundamentals_output.quality_label,
+        fundamentals_output.earnings_risk_flag,
+    )
+
+    fusion_result = run_fusion_v3(
         technical_output,
         news_output,
         macro_output,
+        fundamentals_output,
         **agent_kwargs,
     )
 
@@ -168,6 +190,11 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
         db,
         signal_run_id=signal_run.id,
         agent_output=macro_output,
+    )
+    _store_agent_output(
+        db,
+        signal_run_id=signal_run.id,
+        agent_output=fundamentals_output,
     )
     _store_fusion_output(
         db,

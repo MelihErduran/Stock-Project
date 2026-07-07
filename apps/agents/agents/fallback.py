@@ -2,6 +2,8 @@ from datetime import datetime
 
 from agents.base import AgentOutput, AgentSource
 from agents.fusion_result import FusionResult
+from agents.fundamentals_fetcher import FundamentalsSnapshot, hours_until_earnings
+from agents.fundamentals_output import FundamentalsAgentOutput
 from agents.macro_calendar import MacroEvent, hours_until_event
 from agents.macro_output import MacroAgentOutput
 from agents.news_fetcher import NewsArticle
@@ -381,6 +383,202 @@ def fallback_fusion_v2(
         confidence=_fusion_confidence_v2(technical, news, macro),
         explanation=" ".join(parts).strip(),
         risk_level=_fusion_risk_level_v2(technical, news, macro),
+        invalidation_condition=_invalidation(technical),
+        recommended_mode="paper_trade_only",
+    )
+
+
+def fallback_fundamentals_agent(
+    symbol: str,
+    snapshot: FundamentalsSnapshot | None,
+    bar_time: datetime,
+    *,
+    earnings_risk_hours: int = 48,
+) -> FundamentalsAgentOutput:
+    if snapshot is None:
+        return FundamentalsAgentOutput(
+            agent_name="fundamentals_agent",
+            symbol=symbol,
+            score=0,
+            confidence=0.4,
+            summary=(
+                f"No fundamentals data available for {symbol}. "
+                "Quality assessment is limited to technical and news context."
+            ),
+            positive_factors=[],
+            negative_factors=[],
+            risk_flags=[],
+            sources=[
+                AgentSource(
+                    title="SEC EDGAR",
+                    url="https://www.sec.gov/edgar/searchedgar/companysearch",
+                )
+            ],
+            needs_human_review=True,
+            quality_label="neutral",
+            earnings_risk_flag=False,
+            earnings_date=None,
+            metrics={},
+        )
+
+    metrics = snapshot.metrics_dict()
+    risk_flags: list[str] = []
+    quality_label = "neutral"
+    score = 0
+    earnings_risk_flag = False
+
+    if snapshot.earnings_date is not None:
+        hours = hours_until_earnings(bar_time, snapshot.earnings_date)
+        if 0 <= hours <= earnings_risk_hours:
+            quality_label = "earnings_risk_high"
+            earnings_risk_flag = True
+            score = -50
+            risk_flags.append(
+                f"Earnings within {max(0, round(hours))} hours ({snapshot.earnings_date.isoformat()})"
+            )
+
+    if not earnings_risk_flag:
+        rev = snapshot.revenue_growth_pct
+        eps = snapshot.eps_growth_pct
+        margin = snapshot.operating_margin_pct
+        debt = snapshot.debt_to_equity
+
+        strong = (
+            rev is not None
+            and rev > 15
+            and (eps is None or eps > 0)
+            and (margin is None or margin > 15)
+            and (debt is None or debt < 1.5)
+        )
+        weak = (
+            (rev is not None and rev < 0)
+            or (eps is not None and eps < -5)
+            or (margin is not None and margin < 10)
+            or (debt is not None and debt > 2.0)
+        )
+
+        if strong:
+            quality_label = "strong"
+            score = 40
+        elif weak:
+            quality_label = "weak"
+            score = -35
+            risk_flags.append("Deteriorating or weak fundamental metrics")
+
+    if earnings_risk_flag:
+        summary = (
+            f"Elevated earnings risk for {symbol}: report date is imminent. "
+            "Fundamentals may shift sharply after the release."
+        )
+    elif quality_label == "strong":
+        summary = (
+            f"{symbol} shows solid revenue growth and healthy margins "
+            f"(data as of {snapshot.as_of_date.isoformat()})."
+        )
+    elif quality_label == "weak":
+        summary = (
+            f"{symbol} fundamentals look weak with slowing growth or margin pressure "
+            f"(data as of {snapshot.as_of_date.isoformat()})."
+        )
+    else:
+        summary = (
+            f"{symbol} fundamentals are mixed or average "
+            f"(data as of {snapshot.as_of_date.isoformat()})."
+        )
+
+    return FundamentalsAgentOutput(
+        agent_name="fundamentals_agent",
+        symbol=symbol,
+        score=max(-100, min(100, score)),
+        confidence=0.65 if snapshot.source == "finnhub" else 0.55,
+        summary=summary,
+        positive_factors=[],
+        negative_factors=risk_flags[:3],
+        risk_flags=risk_flags,
+        sources=[
+            AgentSource(
+                title="Finnhub fundamentals",
+                url="https://finnhub.io/docs/api",
+            ),
+            AgentSource(
+                title="SEC EDGAR",
+                url="https://www.sec.gov/edgar/searchedgar/companysearch",
+            ),
+        ],
+        needs_human_review=earnings_risk_flag,
+        quality_label=quality_label,  # type: ignore[arg-type]
+        earnings_risk_flag=earnings_risk_flag,
+        earnings_date=snapshot.earnings_date,
+        metrics=metrics,
+    )
+
+
+def _fusion_confidence_v3(
+    technical: AgentOutput,
+    news: AgentOutput,
+    macro: MacroAgentOutput,
+    fundamentals: FundamentalsAgentOutput,
+) -> float:
+    confidences = [
+        c
+        for c in (
+            technical.confidence,
+            news.confidence,
+            macro.confidence,
+            fundamentals.confidence,
+        )
+        if c > 0
+    ]
+    if not confidences:
+        return technical.confidence
+    blended = sum(confidences) / len(confidences)
+    if macro.regime_label == "event_risk_high":
+        blended = min(blended, 0.55)
+    if fundamentals.earnings_risk_flag:
+        blended = min(blended, 0.60)
+    return round(min(1.0, blended), 2)
+
+
+def _fusion_risk_level_v3(
+    technical: AgentOutput,
+    news: AgentOutput,
+    macro: MacroAgentOutput,
+    fundamentals: FundamentalsAgentOutput,
+) -> str:
+    if macro.regime_label == "event_risk_high" or fundamentals.earnings_risk_flag:
+        return "high"
+    if macro.risk_flags or macro.regime_label == "risk_off" or fundamentals.risk_flags:
+        return "medium"
+    return _fusion_risk_level(technical, news)
+
+
+def fallback_fusion_v3(
+    technical: AgentOutput,
+    news: AgentOutput,
+    macro: MacroAgentOutput,
+    fundamentals: FundamentalsAgentOutput,
+) -> FusionResult:
+    # Day 8: technical + news + macro + fundamentals; renormalize over 0.80.
+    weighted = (
+        0.30 * technical.score
+        + 0.20 * news.score
+        + 0.15 * macro.score
+        + 0.15 * fundamentals.score
+    )
+    final_score = max(-100, min(100, round(weighted / 0.80)))
+    parts = [technical.summary]
+    if news.summary and news.confidence > 0:
+        parts.append(news.summary)
+    if macro.summary:
+        parts.append(macro.summary)
+    if fundamentals.summary:
+        parts.append(fundamentals.summary)
+    return FusionResult(
+        final_score=final_score,
+        signal_label=_signal_label(final_score),
+        confidence=_fusion_confidence_v3(technical, news, macro, fundamentals),
+        explanation=" ".join(parts).strip(),
+        risk_level=_fusion_risk_level_v3(technical, news, macro, fundamentals),
         invalidation_condition=_invalidation(technical),
         recommended_mode="paper_trade_only",
     )

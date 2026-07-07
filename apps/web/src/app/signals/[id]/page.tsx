@@ -164,6 +164,159 @@ function MacroAgentSection({ output }: { output: AgentOutputView }) {
   );
 }
 
+function FundamentalsAgentSection({ output }: { output: AgentOutputView }) {
+  const qualityLabel =
+    typeof output.raw_json.quality_label === "string"
+      ? output.raw_json.quality_label
+      : "neutral";
+  const earningsRiskFlag = output.raw_json.earnings_risk_flag === true;
+  const earningsDate =
+    typeof output.raw_json.earnings_date === "string"
+      ? output.raw_json.earnings_date
+      : null;
+  const metrics =
+    output.raw_json.metrics && typeof output.raw_json.metrics === "object"
+      ? (output.raw_json.metrics as Record<string, unknown>)
+      : {};
+  const hasRiskWarning = earningsRiskFlag || output.risks.length > 0;
+
+  const qualityBadgeClass =
+    qualityLabel === "earnings_risk_high"
+      ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
+      : qualityLabel === "weak"
+        ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+        : qualityLabel === "strong"
+          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+          : "bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300";
+
+  const metricRows: Array<{ label: string; key: string; suffix?: string }> = [
+    { label: "Revenue growth", key: "revenue_growth_pct", suffix: "%" },
+    { label: "EPS growth", key: "eps_growth_pct", suffix: "%" },
+    { label: "Operating margin", key: "operating_margin_pct", suffix: "%" },
+    { label: "P/E ratio", key: "pe_ratio" },
+    { label: "Debt/equity", key: "debt_to_equity" },
+  ];
+
+  return (
+    <section className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+      {hasRiskWarning ? (
+        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          <p className="font-semibold">Earnings risk warning</p>
+          {output.risks.length > 0 ? (
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {output.risks.map((flag, index) => (
+                <li key={`${flag}-${index}`}>{flag}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1">Earnings report is approaching — fundamentals may shift quickly.</p>
+          )}
+        </div>
+      ) : null}
+
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
+          Fundamentals Agent
+        </h2>
+        <span
+          className={`rounded-md px-2 py-0.5 text-xs font-medium ${qualityBadgeClass}`}
+        >
+          {qualityLabel.replace(/_/g, " ")}
+        </span>
+      </div>
+
+      <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+        {output.summary}
+      </p>
+
+      {earningsDate ? (
+        <p className="mt-2 text-xs text-zinc-500">
+          Next earnings: {new Date(earningsDate).toLocaleDateString()}
+        </p>
+      ) : null}
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <div className="mb-1 flex justify-between text-xs text-zinc-500">
+            <span>Fundamentals score</span>
+            <span>{output.score}</span>
+          </div>
+          {scoreBar(output.score)}
+        </div>
+        <div>
+          <div className="mb-1 flex justify-between text-xs text-zinc-500">
+            <span>Confidence</span>
+            <span>{Math.round(output.confidence * 100)}%</span>
+          </div>
+          {scoreBar(Math.round(output.confidence * 100))}
+        </div>
+      </div>
+
+      {Object.keys(metrics).length > 0 ? (
+        <div className="mt-5">
+          <h3 className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+            Key metrics
+          </h3>
+          <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+            {metricRows.map(({ label, key, suffix }) => {
+              const value = metrics[key];
+              if (value === null || value === undefined) return null;
+              return (
+                <div
+                  key={key}
+                  className="flex justify-between rounded-md bg-zinc-50 px-3 py-2 text-sm dark:bg-zinc-900"
+                >
+                  <dt className="text-zinc-500">{label}</dt>
+                  <dd className="font-medium text-zinc-800 dark:text-zinc-200">
+                    {String(value)}
+                    {suffix ?? ""}
+                  </dd>
+                </div>
+              );
+            })}
+            {typeof metrics.as_of_date === "string" ? (
+              <div className="flex justify-between rounded-md bg-zinc-50 px-3 py-2 text-sm sm:col-span-2 dark:bg-zinc-900">
+                <dt className="text-zinc-500">Data as of</dt>
+                <dd className="font-medium text-zinc-800 dark:text-zinc-200">
+                  {new Date(metrics.as_of_date).toLocaleDateString()}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+        </div>
+      ) : null}
+
+      {output.sources.length > 0 ? (
+        <div className="mt-5">
+          <h3 className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+            Sources
+          </h3>
+          <ul className="mt-2 space-y-2">
+            {output.sources.map((source, index) => (
+              <li key={`${source.title}-${index}`} className="text-sm">
+                {source.url ? (
+                  <a
+                    href={source.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 underline dark:text-blue-400"
+                  >
+                    {source.title}
+                  </a>
+                ) : (
+                  <span className="text-zinc-700 dark:text-zinc-300">
+                    {source.title}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function NewsAgentSection({ output }: { output: AgentOutputView }) {
   const catalyst =
     typeof output.raw_json.catalyst === "string"
@@ -268,8 +421,14 @@ export default async function SignalDetailPage({ params }: PageProps) {
   const { signal, agent_outputs } = detail;
   const newsOutput = agent_outputs.find((o) => o.agent_name === "news_agent");
   const macroOutput = agent_outputs.find((o) => o.agent_name === "macro_agent");
+  const fundamentalsOutput = agent_outputs.find(
+    (o) => o.agent_name === "fundamentals_agent",
+  );
   const otherAgents = agent_outputs.filter(
-    (o) => o.agent_name !== "news_agent" && o.agent_name !== "macro_agent",
+    (o) =>
+      o.agent_name !== "news_agent" &&
+      o.agent_name !== "macro_agent" &&
+      o.agent_name !== "fundamentals_agent",
   );
 
   return (
@@ -315,6 +474,14 @@ export default async function SignalDetailPage({ params }: PageProps) {
             <MacroAgentSection output={macroOutput} />
           ) : (
             <p className="text-sm text-zinc-500">No macro agent output for this signal.</p>
+          )}
+
+          {fundamentalsOutput ? (
+            <FundamentalsAgentSection output={fundamentalsOutput} />
+          ) : (
+            <p className="text-sm text-zinc-500">
+              No fundamentals agent output for this signal.
+            </p>
           )}
 
           {otherAgents.length > 0 ? (
