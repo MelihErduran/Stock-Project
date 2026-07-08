@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from app.models.alert import Alert
 from app.models.signal_run import SignalRun
+from app.models.user import User
 from app.services.email_alerts import (
     build_signal_email,
     is_email_configured,
@@ -50,29 +51,53 @@ def test_build_signal_email_watch_only_note():
 
 @patch("app.services.email_alerts.settings")
 def test_send_signal_alert_skipped_when_not_configured(mock_settings):
-    mock_settings.alert_email_to = ""
     mock_settings.smtp_host = ""
     mock_settings.alert_email_from = ""
+    mock_settings.alert_email_to = ""
 
     db = MagicMock()
+    db.scalars.return_value.all.return_value = [
+        User(
+            id=uuid.uuid4(),
+            email="beta@example.com",
+            password_hash="hash",
+            name="Beta",
+            role="retail_trader",
+            plan="beta",
+            onboarding_completed=True,
+            created_at=datetime(2026, 7, 8, 12, 0, tzinfo=timezone.utc),
+        )
+    ]
     run = _signal_run()
 
-    alert = send_signal_alert(db, run)
+    alerts = send_signal_alert(db, run)
 
-    assert alert is not None
-    assert alert.status == "skipped"
+    assert len(alerts) == 1
+    assert alerts[0].status == "skipped"
     db.commit.assert_called()
 
 
 @patch("app.services.email_alerts.send_email_smtp")
 @patch("app.services.email_alerts.is_email_configured", return_value=True)
 @patch("app.services.email_alerts.settings")
-def test_send_signal_alert_sent_on_success(
+def test_send_signal_alert_sent_to_watchlist_users(
     mock_settings, _mock_configured, mock_send
 ):
-    mock_settings.alert_email_to = "founder@example.com"
+    mock_settings.alert_email_to = ""
 
     db = MagicMock()
+    db.scalars.return_value.all.return_value = [
+        User(
+            id=uuid.uuid4(),
+            email="beta@example.com",
+            password_hash="hash",
+            name="Beta",
+            role="retail_trader",
+            plan="beta",
+            onboarding_completed=True,
+            created_at=datetime(2026, 7, 8, 12, 0, tzinfo=timezone.utc),
+        )
+    ]
     run = _signal_run()
 
     def refresh_side_effect(alert):
@@ -82,11 +107,42 @@ def test_send_signal_alert_sent_on_success(
 
     db.refresh.side_effect = refresh_side_effect
 
-    alert = send_signal_alert(db, run)
+    alerts = send_signal_alert(db, run)
 
     mock_send.assert_called_once()
-    assert alert.status == "sent"
-    assert alert.sent_at is not None
+    assert alerts[0].status == "sent"
+    assert alerts[0].recipient == "beta@example.com"
+
+
+@patch("app.services.email_alerts.send_email_smtp")
+@patch("app.services.email_alerts.is_email_configured", return_value=True)
+@patch("app.services.email_alerts.settings")
+def test_send_signal_alert_includes_admin_copy(
+    mock_settings, _mock_configured, mock_send
+):
+    mock_settings.alert_email_to = "founder@example.com"
+
+    db = MagicMock()
+    db.scalars.return_value.all.return_value = [
+        User(
+            id=uuid.uuid4(),
+            email="beta@example.com",
+            password_hash="hash",
+            name="Beta",
+            role="retail_trader",
+            plan="beta",
+            onboarding_completed=True,
+            created_at=datetime(2026, 7, 8, 12, 0, tzinfo=timezone.utc),
+        )
+    ]
+    run = _signal_run()
+    db.refresh.side_effect = lambda alert: None
+
+    alerts = send_signal_alert(db, run)
+
+    assert mock_send.call_count == 2
+    recipients = {alert.recipient for alert in alerts}
+    assert recipients == {"beta@example.com", "founder@example.com"}
 
 
 @patch(
@@ -98,21 +154,32 @@ def test_send_signal_alert_sent_on_success(
 def test_send_signal_alert_failed_on_smtp_error(
     mock_settings, _mock_configured, _mock_send
 ):
-    mock_settings.alert_email_to = "founder@example.com"
+    mock_settings.alert_email_to = ""
 
     db = MagicMock()
+    db.scalars.return_value.all.return_value = [
+        User(
+            id=uuid.uuid4(),
+            email="beta@example.com",
+            password_hash="hash",
+            name="Beta",
+            role="retail_trader",
+            plan="beta",
+            onboarding_completed=True,
+            created_at=datetime(2026, 7, 8, 12, 0, tzinfo=timezone.utc),
+        )
+    ]
     run = _signal_run()
     db.refresh.side_effect = lambda alert: None
 
-    alert = send_signal_alert(db, run)
+    alerts = send_signal_alert(db, run)
 
-    assert alert.status == "failed"
-    assert alert.error_message is not None
+    assert alerts[0].status == "failed"
+    assert alerts[0].error_message is not None
 
 
-def test_is_email_configured_requires_core_fields():
+def test_is_email_configured_requires_smtp_and_from():
     with patch("app.services.email_alerts.settings") as mock_settings:
-        mock_settings.alert_email_to = "a@b.com"
         mock_settings.smtp_host = "smtp.example.com"
         mock_settings.alert_email_from = "from@example.com"
         assert is_email_configured() is True
@@ -121,12 +188,24 @@ def test_is_email_configured_requires_core_fields():
         assert is_email_configured() is False
 
 
-def test_admin_alerts_endpoint():
-    from fastapi.testclient import TestClient
+@patch("app.services.email_alerts._alert_recipients", return_value=[])
+def test_send_signal_alert_skipped_without_subscribers(_mock_recipients):
+    db = MagicMock()
+    run = _signal_run()
+    db.refresh.side_effect = lambda alert: None
 
-    from app.db import get_db
-    from app.main import app
+    alerts = send_signal_alert(db, run)
 
+    assert len(alerts) == 1
+    assert alerts[0].status == "skipped"
+    assert alerts[0].recipient == "no-subscribers"
+
+
+from app.db import get_db
+from app.main import app
+
+
+def test_admin_alerts_endpoint(admin_client):
     alert = Alert(
         id=uuid.uuid4(),
         signal_run_id=uuid.uuid4(),
@@ -157,10 +236,9 @@ def test_admin_alerts_endpoint():
     def override_get_db():
         yield db
 
-    client = TestClient(app)
     app.dependency_overrides[get_db] = override_get_db
     try:
-        response = client.get("/admin/alerts")
+        response = admin_client.get("/admin/alerts")
         assert response.status_code == 200
         data = response.json()
         assert len(data["items"]) == 1

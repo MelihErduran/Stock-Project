@@ -48,12 +48,20 @@ export default async function AdminPage() {
               Webhook receipts and email alert log
             </p>
           </div>
-          <Link
-            href="/"
-            className="text-sm font-medium text-zinc-700 underline dark:text-zinc-300"
-          >
-            Back to dashboard
-          </Link>
+          <div className="flex gap-4 text-sm">
+            <Link
+              href="/evidence"
+              className="font-medium text-zinc-600 underline dark:text-zinc-400"
+            >
+              Evidence
+            </Link>
+            <Link
+              href="/dashboard"
+              className="font-medium text-zinc-700 underline dark:text-zinc-300"
+            >
+              Back to dashboard
+            </Link>
+          </div>
         </div>
 
         {error ? (
@@ -71,6 +79,7 @@ export default async function AdminPage() {
               <thead className="border-b border-zinc-200 bg-zinc-50 text-xs uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
                 <tr>
                   <th className="px-4 py-3">Created</th>
+                  <th className="px-4 py-3">Signal</th>
                   <th className="px-4 py-3">Symbol</th>
                   <th className="px-4 py-3">Recipient</th>
                   <th className="px-4 py-3">Subject</th>
@@ -83,7 +92,7 @@ export default async function AdminPage() {
                 {alerts.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={8}
                       className="px-4 py-8 text-center text-zinc-500"
                     >
                       No alerts yet. Configure SMTP in apps/api/.env and send a
@@ -95,6 +104,24 @@ export default async function AdminPage() {
                     <tr key={alert.id}>
                       <td className="px-4 py-3 whitespace-nowrap text-zinc-600 dark:text-zinc-400">
                         {new Date(alert.created_at).toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        {alert.signal_run_id ? (
+                          alert.symbol ? (
+                            <Link
+                              href={`/signals/${alert.signal_run_id}`}
+                              className="font-medium text-emerald-700 underline dark:text-emerald-400"
+                            >
+                              View
+                            </Link>
+                          ) : (
+                            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                              Missing
+                            </span>
+                          )
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="px-4 py-3 font-medium">
                         {alert.symbol ?? "—"}

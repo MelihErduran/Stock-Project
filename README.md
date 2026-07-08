@@ -377,3 +377,59 @@ open http://localhost:3000/admin
 Expected:
 - Founder inbox receives signal email at `ALERT_EMAIL_TO`
 - `/admin` alert log shows status **`sent`**
+
+## Day 13 status
+
+- [x] `GET /admin/evidence` with agent runs, signals, alerts, risk blocks, news analyzed
+- [x] `evidence_settings` for manual active users + revenue total
+- [x] `feedback` table for testimonials
+- [x] Screenshot-friendly `/evidence` page with metric cards and edit forms
+- [x] Documented in [docs/agents/evidence-dashboard.md](docs/agents/evidence-dashboard.md)
+
+### Verify Day 13
+
+```bash
+cd apps/api && .venv/bin/alembic upgrade head
+./signal stop && ./signal start
+open http://localhost:3000/evidence
+```
+
+Expected:
+- Operations metrics reflect webhook/signal activity
+- Update **Active users** and **Revenue total**, add a testimonial
+- Page is suitable for hackathon submission screenshot
+
+## Day 14 status
+
+- [x] Public landing page at `/` with headline, problem, demo preview, pricing, disclaimer
+- [x] Email/password auth with session cookie (`/signup`, `/login`, `/auth/me`)
+- [x] Onboarding flow (`/onboarding`) — role, plan, watchlist tickers
+- [x] Per-user watchlist CRUD (`GET/POST/DELETE /watchlists`)
+- [x] Per-user email alerts for watchlist symbols (+ optional admin copy via `ALERT_EMAIL_TO`)
+- [x] Demo account: `demo@signalos.app` / `DemoSignal2026!`
+- [x] Stripe payment link via `NEXT_PUBLIC_PAYMENT_LINK`
+- [x] Admin routes require `admin` role; alert log links to signals
+
+### Verify Day 14
+
+```bash
+cd apps/api && .venv/bin/alembic upgrade head
+./signal stop && ./signal start
+
+open http://localhost:3000          # landing page
+open http://localhost:3000/signup   # or try demo: /login?demo=1
+```
+
+End-to-end beta flow:
+
+1. **Sign up** → complete **onboarding** with at least one ticker (e.g. NVDA)
+2. Open **Dashboard** (`/dashboard`) — watchlist and matching signals appear
+3. Configure SMTP in `apps/api/.env`, then run `./signal test-webhook`
+4. Check your signup email inbox for the alert
+5. Admin (`founder@example.com` in `ADMIN_EMAILS`) can view `/admin` alert log
+
+Demo account:
+
+- Email: `demo@signalos.app`
+- Password: `DemoSignal2026!`
+- Pre-loaded watchlist: NVDA, AAPL, TSLA, MSFT, AMZN, SPY

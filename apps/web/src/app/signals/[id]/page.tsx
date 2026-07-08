@@ -779,7 +779,7 @@ export default async function SignalDetailPage({ params }: PageProps) {
     <div className="min-h-full bg-zinc-50 px-6 py-8 font-sans dark:bg-black">
       <div className="mx-auto max-w-3xl">
         <Link
-          href="/"
+          href="/dashboard"
           className="text-sm font-medium text-zinc-700 underline dark:text-zinc-300"
         >
           Back to dashboard

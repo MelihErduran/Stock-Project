@@ -3,11 +3,14 @@ import smtplib
 from datetime import datetime, timezone
 from email.message import EmailMessage
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.alert import Alert
 from app.models.signal_run import SignalRun
+from app.models.user import User
+from app.models.watchlist import WatchlistItem
 from app.schemas.signal import LABEL_TO_TITLE
 
 logger = logging.getLogger(__name__)
@@ -57,11 +60,7 @@ def build_signal_email(signal_run: SignalRun) -> tuple[str, str]:
 
 
 def is_email_configured() -> bool:
-    return bool(
-        settings.alert_email_to.strip()
-        and settings.smtp_host.strip()
-        and settings.alert_email_from.strip()
-    )
+    return bool(settings.smtp_host.strip() and settings.alert_email_from.strip())
 
 
 def send_email_smtp(*, to: str, subject: str, body: str) -> None:
@@ -91,27 +90,48 @@ def send_email_smtp(*, to: str, subject: str, body: str) -> None:
             smtp.send_message(message)
 
 
-def send_signal_alert(db: Session, signal_run: SignalRun) -> Alert | None:
-    subject, body = build_signal_email(signal_run)
-    recipient = settings.alert_email_to.strip()
+def _watchlist_subscribers(db: Session, symbol: str) -> list[User]:
+    return list(
+        db.scalars(
+            select(User)
+            .join(WatchlistItem, WatchlistItem.user_id == User.id)
+            .where(
+                WatchlistItem.symbol == symbol,
+                User.onboarding_completed.is_(True),
+            )
+            .distinct()
+        ).all()
+    )
 
+
+def _alert_recipients(db: Session, symbol: str) -> list[str]:
+    recipients = [user.email for user in _watchlist_subscribers(db, symbol)]
+    admin_copy = settings.alert_email_to.strip()
+    if admin_copy and admin_copy not in recipients:
+        recipients.append(admin_copy)
+    return recipients
+
+
+def _create_and_send_alert(
+    db: Session,
+    *,
+    signal_run: SignalRun,
+    recipient: str,
+    subject: str,
+    body: str,
+) -> Alert:
     if not is_email_configured():
-        logger.warning(
-            "Email alerts not configured — skipping notification for signal %s",
-            signal_run.id,
-        )
         alert = Alert(
             signal_run_id=signal_run.id,
             channel="email",
-            recipient=recipient or "not-configured",
+            recipient=recipient,
             subject=subject,
             body=body,
             status="skipped",
-            error_message="SMTP or ALERT_EMAIL_TO not configured",
+            error_message="SMTP or ALERT_EMAIL_FROM not configured",
         )
         db.add(alert)
-        db.commit()
-        db.refresh(alert)
+        db.flush()
         return alert
 
     alert = Alert(
@@ -131,10 +151,53 @@ def send_signal_alert(db: Session, signal_run: SignalRun) -> Alert | None:
         alert.sent_at = datetime.now(timezone.utc)
         alert.error_message = None
     except Exception as exc:
-        logger.exception("Failed to send alert email for signal %s", signal_run.id)
+        logger.exception(
+            "Failed to send alert email for signal %s to %s",
+            signal_run.id,
+            recipient,
+        )
         alert.status = "failed"
         alert.error_message = str(exc)[:2000]
 
-    db.commit()
-    db.refresh(alert)
     return alert
+
+
+def send_signal_alert(db: Session, signal_run: SignalRun) -> list[Alert]:
+    subject, body = build_signal_email(signal_run)
+    recipients = _alert_recipients(db, signal_run.symbol)
+
+    if not recipients:
+        logger.info(
+            "No watchlist subscribers for %s — skipping alert",
+            signal_run.symbol,
+        )
+        alert = Alert(
+            signal_run_id=signal_run.id,
+            channel="email",
+            recipient="no-subscribers",
+            subject=subject,
+            body=body,
+            status="skipped",
+            error_message="No users with this symbol on watchlist",
+        )
+        db.add(alert)
+        db.commit()
+        db.refresh(alert)
+        return [alert]
+
+    alerts: list[Alert] = []
+    for recipient in recipients:
+        alerts.append(
+            _create_and_send_alert(
+                db,
+                signal_run=signal_run,
+                recipient=recipient,
+                subject=subject,
+                body=body,
+            )
+        )
+
+    db.commit()
+    for alert in alerts:
+        db.refresh(alert)
+    return alerts

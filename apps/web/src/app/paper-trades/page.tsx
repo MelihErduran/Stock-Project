@@ -34,7 +34,7 @@ export default async function PaperTradesPage() {
     <DashboardShell error={error} watchlist={null}>
       <div className="mb-5">
         <Link
-          href="/"
+          href="/dashboard"
           className="text-sm font-medium text-zinc-600 underline dark:text-zinc-400"
         >
           Back to dashboard

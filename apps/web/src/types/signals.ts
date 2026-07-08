@@ -2,6 +2,16 @@ export type HealthResponse = {
   status: string;
 };
 
+export type User = {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  plan: string;
+  onboarding_completed: boolean;
+  created_at: string;
+};
+
 export type WatchlistItem = {
   id: string;
   symbol: string;
@@ -125,4 +135,39 @@ export type Alert = {
 
 export type AlertsResponse = {
   items: Alert[];
+};
+
+export type FeedbackItem = {
+  id: string;
+  author_name: string;
+  content: string;
+  created_at: string;
+};
+
+export type AgentRunsByDay = {
+  date: string;
+  count: number;
+};
+
+export type Evidence = {
+  agent_runs_total: number;
+  agent_runs_today: number;
+  agent_outputs_total: number;
+  signals_generated_total: number;
+  signals_generated_today: number;
+  alerts_sent_total: number;
+  alerts_sent_today: number;
+  risk_blocks_triggered: number;
+  news_articles_analyzed: number;
+  active_users: number;
+  revenue_total: string;
+  feedback_count: number;
+  feedback_recent: FeedbackItem[];
+  agent_runs_by_day: AgentRunsByDay[];
+};
+
+export type EvidenceSettingsResponse = {
+  active_users: number;
+  revenue_total: string;
+  updated_at: string;
 };

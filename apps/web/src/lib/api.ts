@@ -1,29 +1,54 @@
 import type {
   AlertsResponse,
+  Evidence,
+  EvidenceSettingsResponse,
+  FeedbackItem,
   HealthResponse,
   PaperTrade,
   PaperTradesResponse,
   SignalDetailResponse,
   SignalsResponse,
   TechnicalSignalsResponse,
+  User,
   WatchlistResponse,
 } from "@/types/signals";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
+async function buildHeaders(init?: RequestInit): Promise<Headers> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Content-Type") && init?.body) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  if (typeof window === "undefined") {
+    const { cookies } = await import("next/headers");
+    const cookieStore = await cookies();
+    const session = cookieStore.get("session");
+    if (session) {
+      headers.set("Cookie", `session=${session.value}`);
+    }
+  }
+
+  return headers;
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = await buildHeaders(init);
   const response = await fetch(`${API_URL}${path}`, {
     cache: "no-store",
+    credentials: "include",
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
+    headers,
   });
 
   if (!response.ok) {
     const body = await response.text();
     throw new Error(body || `Request failed with status ${response.status}`);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return response.json();
@@ -33,8 +58,59 @@ export async function fetchHealth(): Promise<HealthResponse> {
   return apiFetch<HealthResponse>("/health");
 }
 
+export async function fetchMe(): Promise<User> {
+  return apiFetch<User>("/auth/me");
+}
+
+export async function signup(input: {
+  email: string;
+  password: string;
+  name: string;
+}): Promise<User> {
+  return apiFetch<User>("/auth/signup", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function login(input: {
+  email: string;
+  password: string;
+}): Promise<User> {
+  return apiFetch<User>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function logout(): Promise<void> {
+  await apiFetch<void>("/auth/logout", { method: "POST" });
+}
+
+export async function completeOnboarding(input: {
+  role: "retail_trader" | "educator";
+  plan: "free" | "beta" | "creator";
+  tickers: string[];
+}): Promise<User> {
+  return apiFetch<User>("/auth/onboarding", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
 export async function fetchWatchlist(): Promise<WatchlistResponse> {
-  return apiFetch<WatchlistResponse>("/watchlist");
+  return apiFetch<WatchlistResponse>("/watchlists");
+}
+
+export async function addWatchlistItem(symbol: string) {
+  return apiFetch("/watchlists", {
+    method: "POST",
+    body: JSON.stringify({ symbol }),
+  });
+}
+
+export async function removeWatchlistItem(id: string): Promise<void> {
+  await apiFetch<void>(`/watchlists/${id}`, { method: "DELETE" });
 }
 
 export async function fetchSignals(): Promise<SignalsResponse> {
@@ -47,6 +123,30 @@ export async function fetchTechnicalSignals(): Promise<TechnicalSignalsResponse>
 
 export async function fetchAlerts(): Promise<AlertsResponse> {
   return apiFetch<AlertsResponse>("/admin/alerts");
+}
+
+export async function fetchEvidence(): Promise<Evidence> {
+  return apiFetch<Evidence>("/admin/evidence");
+}
+
+export async function updateEvidenceSettings(input: {
+  active_users?: number;
+  revenue_total?: string;
+}): Promise<EvidenceSettingsResponse> {
+  return apiFetch<EvidenceSettingsResponse>("/admin/evidence/settings", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function createFeedback(input: {
+  author_name: string;
+  content: string;
+}): Promise<FeedbackItem> {
+  return apiFetch<FeedbackItem>("/admin/feedback", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export async function fetchSignalDetail(id: string): Promise<SignalDetailResponse> {

@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routes.admin import router as admin_router
+from app.routes.auth import router as auth_router
 from app.routes.health import router as health_router
 from app.routes.paper_trades import router as paper_trades_router
 from app.routes.signals import router as signals_router
@@ -19,6 +20,7 @@ app.add_middleware(
 )
 
 app.include_router(health_router)
+app.include_router(auth_router)
 app.include_router(watchlist_router)
 app.include_router(signals_router)
 app.include_router(paper_trades_router)
