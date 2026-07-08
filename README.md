@@ -175,7 +175,7 @@ Expected:
 # Optional: enable LLM path (fallback used when unset)
 # Add to apps/api/.env:
 # GEMINI_API_KEY=your-key
-# GEMINI_MODEL=gemini-2.5-flash
+# GEMINI_MODEL=gemini-3.5-flash
 
 ./signal start
 ./signal test-webhook
@@ -285,3 +285,34 @@ Expected:
 - Five agent output rows per webhook signal run in Postgres
 
 To force an earnings warning, send a webhook with `bar_time` within 48h of a seeded earnings date (e.g. NVDA `2026-08-26` for Aug 27 earnings). See [docs/agents/fundamentals-provider.md](docs/agents/fundamentals-provider.md).
+
+## Day 9 status
+
+- [x] Risk Agent with `risk_penalty`, `confidence_cap`, and `no_trade_flag`
+- [x] Fusion v4 applies spec formula: `base - 0.20 * risk_penalty`
+- [x] High-risk scenarios emit `high_risk_no_trade` / `watch_only`
+- [x] Orchestrator persists `technical_agent`, `news_agent`, `macro_agent`, `fundamentals_agent`, `risk_agent`, `fusion_agent` outputs
+- [x] Signal detail page Risk Agent section + watch-only banner
+- [x] Documented in [docs/agents/risk-rules.md](docs/agents/risk-rules.md)
+
+### Verify Day 9
+
+```bash
+./signal stop && ./signal start
+
+# FOMC watch-only scenario (bar_time near Jul 30 FOMC seed date)
+SECRET="$(grep -E '^TRADINGVIEW_WEBHOOK_SECRET=' apps/api/.env | cut -d= -f2- | tr -d "\"'" | head -1)"
+curl -fsS -X POST "http://localhost:8000/webhooks/tradingview?secret=${SECRET}" \
+  -H "Content-Type: application/json" \
+  -d '{"symbol":"NVDA","timeframe":"1D","signal":"bullish","technical_score":78,"trend_score":1,"momentum_score":1,"volume_score":1,"relative_volume":2.4,"atr":12.5,"bar_time":"2026-07-29T12:00:00Z"}'
+
+sleep 3
+open http://localhost:3000
+```
+
+Expected:
+- Dashboard card shows **High risk — watch only** / `watch`
+- Detail page shows red **High risk — watch only** banner and **Risk Agent** section
+- Six agent output rows per webhook signal run in Postgres
+
+See [docs/agents/risk-rules.md](docs/agents/risk-rules.md) for earnings + low-volume watch-only test.

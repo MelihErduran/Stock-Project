@@ -8,6 +8,7 @@ from agents.macro_calendar import MacroEvent, hours_until_event
 from agents.macro_output import MacroAgentOutput
 from agents.news_fetcher import NewsArticle
 from agents.news_output import NewsAgentOutput
+from agents.risk_output import RiskAgentOutput
 from agents.technical_input import TechnicalSignalInput
 
 CATALYST_KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -579,6 +580,187 @@ def fallback_fusion_v3(
         confidence=_fusion_confidence_v3(technical, news, macro, fundamentals),
         explanation=" ".join(parts).strip(),
         risk_level=_fusion_risk_level_v3(technical, news, macro, fundamentals),
+        invalidation_condition=_invalidation(technical),
+        recommended_mode="paper_trade_only",
+    )
+
+
+def fallback_risk_agent(
+    technical_input: TechnicalSignalInput,
+    technical: AgentOutput,
+    news: AgentOutput,
+    macro: MacroAgentOutput,
+    fundamentals: FundamentalsAgentOutput,
+) -> RiskAgentOutput:
+    risk_factors: list[str] = []
+    penalty = 0
+    confidence_cap: float | None = None
+    needs_review = False
+
+    if macro.regime_label == "event_risk_high":
+        penalty += 45
+        confidence_cap = 0.55
+        risk_factors.append("FOMC decision within 24 hours")
+
+    if fundamentals.earnings_risk_flag:
+        penalty += 35
+        cap = 0.60
+        confidence_cap = cap if confidence_cap is None else min(confidence_cap, cap)
+        risk_factors.append("Earnings report within 48 hours")
+
+    if technical_input.relative_volume < 1.0:
+        penalty += 15
+        risk_factors.append(
+            f"Low relative volume ({technical_input.relative_volume:.2f}x)"
+        )
+
+    agent_scores = [technical.score, news.score, macro.score, fundamentals.score]
+    score_spread = max(agent_scores) - min(agent_scores)
+    bullish = sum(1 for s in agent_scores if s > 20)
+    bearish = sum(1 for s in agent_scores if s < -20)
+    if score_spread > 80 or (bullish >= 2 and bearish >= 2):
+        penalty += 20
+        risk_factors.append("High agent disagreement across inputs")
+
+    if news.needs_human_review or news.confidence == 0:
+        penalty += 10
+        needs_review = True
+        risk_factors.append("Weak or missing news coverage")
+
+    if fundamentals.needs_human_review:
+        penalty += 10
+        needs_review = True
+        risk_factors.append("Limited fundamentals data")
+
+    if technical_input.atr is not None and technical_input.atr > 15:
+        penalty += 10
+        risk_factors.append("Elevated volatility (ATR)")
+
+    penalty = min(100, penalty)
+
+    no_trade = (
+        macro.regime_label == "event_risk_high"
+        or penalty >= 70
+        or (fundamentals.earnings_risk_flag and len(risk_factors) >= 2)
+    )
+
+    if no_trade:
+        risk_note = (
+            "High-risk window detected. Recommend watch only — "
+            "avoid new directional trades until conditions clear."
+        )
+    elif penalty >= 40:
+        risk_note = (
+            "Elevated risk factors present. Reduce conviction and "
+            "prefer paper-trade evaluation only."
+        )
+    elif penalty > 0:
+        risk_note = "Moderate risk factors present — proceed with caution."
+    else:
+        risk_note = "Risk profile is acceptable for paper-trade evaluation."
+
+    return RiskAgentOutput(
+        agent_name="risk_agent",
+        symbol=technical.symbol,
+        score=-penalty,
+        confidence=0.65 if penalty < 40 else 0.45,
+        summary=risk_note,
+        positive_factors=[],
+        negative_factors=risk_factors[:3],
+        risk_flags=risk_factors,
+        sources=[],
+        needs_human_review=needs_review or no_trade,
+        risk_penalty=penalty,
+        confidence_cap=confidence_cap,
+        no_trade_flag=no_trade,
+        risk_factors=risk_factors,
+        risk_note=risk_note,
+    )
+
+
+def _fusion_confidence_v4(
+    technical: AgentOutput,
+    news: AgentOutput,
+    macro: MacroAgentOutput,
+    fundamentals: FundamentalsAgentOutput,
+    risk: RiskAgentOutput,
+) -> float:
+    confidences = [
+        c
+        for c in (
+            technical.confidence,
+            news.confidence,
+            macro.confidence,
+            fundamentals.confidence,
+        )
+        if c > 0
+    ]
+    if not confidences:
+        blended = technical.confidence
+    else:
+        blended = sum(confidences) / len(confidences)
+    if risk.confidence_cap is not None:
+        blended = min(blended, risk.confidence_cap)
+    return round(min(1.0, blended), 2)
+
+
+def _fusion_risk_level_v4(risk: RiskAgentOutput) -> str:
+    if risk.no_trade_flag or risk.risk_penalty >= 70:
+        return "high"
+    if risk.risk_penalty >= 35 or risk.risk_factors:
+        return "medium"
+    return "low"
+
+
+def fallback_fusion_v4(
+    technical: AgentOutput,
+    news: AgentOutput,
+    macro: MacroAgentOutput,
+    fundamentals: FundamentalsAgentOutput,
+    risk: RiskAgentOutput,
+) -> FusionResult:
+    # Day 9: full spec formula with risk penalty subtraction.
+    base = (
+        0.30 * technical.score
+        + 0.20 * news.score
+        + 0.15 * macro.score
+        + 0.15 * fundamentals.score
+    )
+    final_score = max(-100, min(100, round(base - 0.20 * risk.risk_penalty)))
+
+    parts = [technical.summary]
+    if news.summary and news.confidence > 0:
+        parts.append(news.summary)
+    if macro.summary:
+        parts.append(macro.summary)
+    if fundamentals.summary:
+        parts.append(fundamentals.summary)
+    if risk.risk_note:
+        parts.append(risk.risk_note)
+
+    if risk.no_trade_flag:
+        return FusionResult(
+            final_score=final_score,
+            signal_label="high_risk_no_trade",
+            confidence=_fusion_confidence_v4(
+                technical, news, macro, fundamentals, risk
+            ),
+            explanation=" ".join(parts).strip(),
+            risk_level="high",
+            invalidation_condition=(
+                "Watch only until macro/earnings risk clears or agents realign."
+            ),
+            recommended_mode="watch_only",
+        )
+
+    return FusionResult(
+        final_score=final_score,
+        signal_label=_signal_label(final_score),
+        confidence=_fusion_confidence_v4(
+            technical, news, macro, fundamentals, risk
+        ),
+        explanation=" ".join(parts).strip(),
+        risk_level=_fusion_risk_level_v4(risk),
         invalidation_condition=_invalidation(technical),
         recommended_mode="paper_trade_only",
     )

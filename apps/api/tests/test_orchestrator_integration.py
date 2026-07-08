@@ -8,12 +8,13 @@ from agents.fusion_result import FusionResult
 from agents.fundamentals_output import FundamentalsAgentOutput
 from agents.macro_output import MacroAgentOutput
 from agents.news_output import NewsAgentOutput
+from agents.risk_output import RiskAgentOutput
 
 from app.models.technical_signal import TechnicalSignal
 from app.services.signal_orchestrator import process_technical_signal
 
 
-def test_orchestrator_persists_five_agent_outputs():
+def test_orchestrator_persists_six_agent_outputs():
     technical_signal_id = uuid.uuid4()
     technical_signal = TechnicalSignal(
         id=technical_signal_id,
@@ -68,11 +69,20 @@ def test_orchestrator_persists_five_agent_outputs():
         quality_label="strong",
         metrics={"revenue_growth_pct": 78.0},
     )
+    mock_risk = RiskAgentOutput(
+        agent_name="risk_agent",
+        symbol="NVDA",
+        score=-20,
+        confidence=0.5,
+        summary="Moderate risk.",
+        risk_penalty=20,
+        risk_note="Moderate risk factors present — proceed with caution.",
+    )
     mock_fusion = FusionResult(
-        final_score=52,
+        final_score=48,
         signal_label="cautious_bullish",
-        confidence=0.62,
-        explanation="Technical, news, macro, and fundamentals aligned.",
+        confidence=0.58,
+        explanation="Technical, news, macro, fundamentals, and risk considered.",
         risk_level="medium",
         invalidation_condition="Close below support.",
     )
@@ -94,13 +104,14 @@ def test_orchestrator_persists_five_agent_outputs():
         patch("app.services.signal_orchestrator.run_macro_agent", return_value=mock_macro),
         patch("app.services.signal_orchestrator.fetch_fundamentals", return_value=None),
         patch("app.services.signal_orchestrator.run_fundamentals_agent", return_value=mock_fundamentals),
-        patch("app.services.signal_orchestrator.run_fusion_v3", return_value=mock_fusion),
+        patch("app.services.signal_orchestrator.run_risk_agent", return_value=mock_risk),
+        patch("app.services.signal_orchestrator.run_fusion_v4", return_value=mock_fusion),
     ):
         signal_run = process_technical_signal(db, technical_signal_id)
 
     assert signal_run is not None
     assert signal_run.signal_label == "cautious_bullish"
-    assert len(added) == 6  # signal_run + 5 agent outputs
+    assert len(added) == 7  # signal_run + 6 agent outputs
     agent_names = {
         obj.agent_name for obj in added if getattr(obj, "agent_name", None)
     }
@@ -109,6 +120,7 @@ def test_orchestrator_persists_five_agent_outputs():
         "news_agent",
         "macro_agent",
         "fundamentals_agent",
+        "risk_agent",
         "fusion_agent",
     }
     db.commit.assert_called_once()

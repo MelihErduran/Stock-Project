@@ -12,7 +12,7 @@ def run_macro_agent(
     bar_time: datetime,
     *,
     api_key: str | None = None,
-    model: str = "gemini-2.5-flash",
+    model: str = "gemini-3.5-flash",
 ) -> MacroAgentOutput:
     if not api_key:
         return fallback_macro_agent(symbol, events, bar_time)

@@ -12,7 +12,7 @@ def run_fundamentals_agent(
     bar_time: datetime,
     *,
     api_key: str | None = None,
-    model: str = "gemini-2.5-flash",
+    model: str = "gemini-3.5-flash",
     earnings_risk_hours: int = 48,
 ) -> FundamentalsAgentOutput:
     if not api_key or snapshot is None:

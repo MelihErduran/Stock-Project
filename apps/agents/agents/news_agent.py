@@ -10,7 +10,7 @@ def run_news_agent(
     articles: list[NewsArticle],
     *,
     api_key: str | None = None,
-    model: str = "gemini-2.5-flash",
+    model: str = "gemini-3.5-flash",
 ) -> NewsAgentOutput:
     if not api_key or not articles:
         return fallback_news_agent(symbol, articles)

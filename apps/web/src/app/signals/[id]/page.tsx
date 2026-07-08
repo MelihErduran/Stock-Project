@@ -317,6 +317,93 @@ function FundamentalsAgentSection({ output }: { output: AgentOutputView }) {
   );
 }
 
+function RiskAgentSection({ output }: { output: AgentOutputView }) {
+  const riskPenalty =
+    typeof output.raw_json.risk_penalty === "number"
+      ? output.raw_json.risk_penalty
+      : Math.abs(output.score);
+  const confidenceCap =
+    typeof output.raw_json.confidence_cap === "number"
+      ? output.raw_json.confidence_cap
+      : null;
+  const noTradeFlag = output.raw_json.no_trade_flag === true;
+  const riskNote =
+    typeof output.raw_json.risk_note === "string"
+      ? output.raw_json.risk_note
+      : output.summary;
+  const riskFactors = Array.isArray(output.raw_json.risk_factors)
+    ? (output.raw_json.risk_factors as string[])
+    : output.risks;
+
+  return (
+    <section className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+      {noTradeFlag ? (
+        <div className="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+          <p className="font-semibold">Watch only — no trade recommended</p>
+          <p className="mt-1">{riskNote}</p>
+        </div>
+      ) : null}
+
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
+          Risk Agent
+        </h2>
+        <span
+          className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+            noTradeFlag
+              ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
+              : riskPenalty >= 35
+                ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                : "bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+          }`}
+        >
+          penalty {riskPenalty}
+        </span>
+      </div>
+
+      <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+        {riskNote}
+      </p>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <div className="mb-1 flex justify-between text-xs text-zinc-500">
+            <span>Risk penalty</span>
+            <span>{riskPenalty}</span>
+          </div>
+          {scoreBar(riskPenalty)}
+        </div>
+        <div>
+          <div className="mb-1 flex justify-between text-xs text-zinc-500">
+            <span>Confidence cap</span>
+            <span>
+              {confidenceCap !== null
+                ? `${Math.round(confidenceCap * 100)}%`
+                : "none"}
+            </span>
+          </div>
+          {confidenceCap !== null
+            ? scoreBar(Math.round(confidenceCap * 100))
+            : scoreBar(0)}
+        </div>
+      </div>
+
+      {riskFactors.length > 0 ? (
+        <div className="mt-5">
+          <h3 className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+            Risk factors
+          </h3>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
+            {riskFactors.map((factor, index) => (
+              <li key={`${factor}-${index}`}>{factor}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function NewsAgentSection({ output }: { output: AgentOutputView }) {
   const catalyst =
     typeof output.raw_json.catalyst === "string"
@@ -424,12 +511,18 @@ export default async function SignalDetailPage({ params }: PageProps) {
   const fundamentalsOutput = agent_outputs.find(
     (o) => o.agent_name === "fundamentals_agent",
   );
+  const riskOutput = agent_outputs.find((o) => o.agent_name === "risk_agent");
   const otherAgents = agent_outputs.filter(
     (o) =>
       o.agent_name !== "news_agent" &&
       o.agent_name !== "macro_agent" &&
-      o.agent_name !== "fundamentals_agent",
+      o.agent_name !== "fundamentals_agent" &&
+      o.agent_name !== "risk_agent",
   );
+
+  const isWatchOnly =
+    signal.signal_label === "high_risk_no_trade" ||
+    signal.recommended_mode === "watch_only";
 
   return (
     <div className="min-h-full bg-zinc-50 px-6 py-8 font-sans dark:bg-black">
@@ -442,6 +535,15 @@ export default async function SignalDetailPage({ params }: PageProps) {
         </Link>
 
         <header className="mt-4 rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+          {isWatchOnly ? (
+            <div className="mb-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+              <p className="font-semibold">High risk — watch only</p>
+              <p className="mt-1">
+                This signal is blocked from directional trading due to elevated
+                macro, earnings, or volatility risk.
+              </p>
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-semibold text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
               {signal.symbol}
@@ -482,6 +584,12 @@ export default async function SignalDetailPage({ params }: PageProps) {
             <p className="text-sm text-zinc-500">
               No fundamentals agent output for this signal.
             </p>
+          )}
+
+          {riskOutput ? (
+            <RiskAgentSection output={riskOutput} />
+          ) : (
+            <p className="text-sm text-zinc-500">No risk agent output for this signal.</p>
           )}
 
           {otherAgents.length > 0 ? (

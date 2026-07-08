@@ -5,10 +5,11 @@ from agents import (
     fetch_company_news,
     fetch_fundamentals,
     get_upcoming_macro_events,
-    run_fusion_v3,
+    run_fusion_v4,
     run_fundamentals_agent,
     run_macro_agent,
     run_news_agent,
+    run_risk_agent,
     run_technical_agent,
 )
 from agents.base import AgentOutput
@@ -94,10 +95,8 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
         return None
 
     agent_kwargs = _agent_kwargs()
-    technical_output = run_technical_agent(
-        _technical_input(technical_signal),
-        **agent_kwargs,
-    )
+    technical_input = _technical_input(technical_signal)
+    technical_output = run_technical_agent(technical_input, **agent_kwargs)
 
     finnhub_key = settings.finnhub_api_key.strip()
     articles = fetch_company_news(
@@ -154,11 +153,28 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
         fundamentals_output.earnings_risk_flag,
     )
 
-    fusion_result = run_fusion_v3(
+    risk_output = run_risk_agent(
+        technical_input,
         technical_output,
         news_output,
         macro_output,
         fundamentals_output,
+        **agent_kwargs,
+    )
+    logger.info(
+        "risk for %s: penalty=%d, cap=%s, no_trade=%s",
+        technical_signal.symbol,
+        risk_output.risk_penalty,
+        risk_output.confidence_cap,
+        risk_output.no_trade_flag,
+    )
+
+    fusion_result = run_fusion_v4(
+        technical_output,
+        news_output,
+        macro_output,
+        fundamentals_output,
+        risk_output,
         **agent_kwargs,
     )
 
@@ -195,6 +211,11 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
         db,
         signal_run_id=signal_run.id,
         agent_output=fundamentals_output,
+    )
+    _store_agent_output(
+        db,
+        signal_run_id=signal_run.id,
+        agent_output=risk_output,
     )
     _store_fusion_output(
         db,
