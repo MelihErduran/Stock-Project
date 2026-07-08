@@ -2,11 +2,56 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { fetchSignalDetail } from "@/lib/api";
-import type { AgentOutputView } from "@/types/signals";
+import type { AgentOutputView, AgentSource, SignalDetail } from "@/types/signals";
 
 type PageProps = {
   params: Promise<{ id: string }>;
 };
+
+const VOTE_AGENT_ORDER = [
+  "technical_agent",
+  "news_agent",
+  "macro_agent",
+  "fundamentals_agent",
+  "risk_agent",
+  "fusion_agent",
+] as const;
+
+function scoreToVoteLabel(score: number): string {
+  if (score >= 70) return "Strong bullish";
+  if (score >= 35) return "Cautious bullish";
+  if (score <= -70) return "Strong bearish";
+  if (score <= -35) return "Cautious bearish";
+  return "Neutral";
+}
+
+function voteBadgeClass(label: string): string {
+  if (label.includes("bullish")) {
+    return "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300";
+  }
+  if (label.includes("bearish")) {
+    return "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300";
+  }
+  return "bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300";
+}
+
+function formatAgentName(agentName: string): string {
+  return agentName.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function dedupeSources(outputs: AgentOutputView[]): AgentSource[] {
+  const seen = new Set<string>();
+  const sources: AgentSource[] = [];
+  for (const output of outputs) {
+    for (const source of output.sources) {
+      const key = source.url ?? source.title;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      sources.push(source);
+    }
+  }
+  return sources;
+}
 
 function scoreBar(score: number) {
   const width = Math.min(100, Math.abs(score));
@@ -20,6 +65,211 @@ function scoreBar(score: number) {
     <div className="h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
       <div className={`h-full rounded-full ${color}`} style={{ width: `${width}%` }} />
     </div>
+  );
+}
+
+function AgentVoteTable({ outputs }: { outputs: AgentOutputView[] }) {
+  const rows = VOTE_AGENT_ORDER.map((agentName) =>
+    outputs.find((o) => o.agent_name === agentName),
+  ).filter((output): output is AgentOutputView => output !== undefined);
+
+  if (rows.length === 0) {
+    return (
+      <p className="text-sm text-zinc-500">No agent votes available for this signal.</p>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-zinc-200 text-xs uppercase tracking-wide text-zinc-500 dark:border-zinc-800">
+            <th className="pb-2 pr-4 font-medium">Agent</th>
+            <th className="pb-2 pr-4 font-medium">Vote</th>
+            <th className="pb-2 pr-4 font-medium">Score</th>
+            <th className="pb-2 pr-4 font-medium">Confidence</th>
+            <th className="pb-2 font-medium">Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((output) => {
+            const vote = scoreToVoteLabel(output.score);
+            const noTrade = output.raw_json.no_trade_flag === true;
+            const isFusion = output.agent_name === "fusion_agent";
+            return (
+              <tr
+                key={output.agent_name}
+                className="border-b border-zinc-100 last:border-0 dark:border-zinc-800"
+              >
+                <td className="py-2.5 pr-4 font-medium text-zinc-800 dark:text-zinc-200">
+                  {formatAgentName(output.agent_name)}
+                </td>
+                <td className="py-2.5 pr-4">
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-xs font-medium ${voteBadgeClass(vote)}`}
+                  >
+                    {vote}
+                  </span>
+                </td>
+                <td className="py-2.5 pr-4 tabular-nums text-zinc-700 dark:text-zinc-300">
+                  {output.score}
+                </td>
+                <td className="py-2.5 pr-4 tabular-nums text-zinc-700 dark:text-zinc-300">
+                  {Math.round(output.confidence * 100)}%
+                </td>
+                <td className="py-2.5 text-xs text-zinc-500">
+                  {noTrade ? (
+                    <span className="font-medium text-red-600 dark:text-red-400">
+                      Watch only
+                    </span>
+                  ) : isFusion ? (
+                    <span>Final blend</span>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function RiskWarning({
+  signal,
+  riskOutput,
+}: {
+  signal: SignalDetail;
+  riskOutput: AgentOutputView | undefined;
+}) {
+  const isWatchOnly =
+    signal.signal_label === "high_risk_no_trade" ||
+    signal.recommended_mode === "watch_only";
+  const riskNote =
+    riskOutput && typeof riskOutput.raw_json.risk_note === "string"
+      ? riskOutput.raw_json.risk_note
+      : riskOutput?.summary;
+
+  const bannerClass = isWatchOnly
+    ? "border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+    : signal.risk_level === "high"
+      ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+      : "border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200";
+
+  const title = isWatchOnly
+    ? "High risk — watch only"
+    : signal.risk_level === "high"
+      ? "Elevated risk warning"
+      : "Risk warning";
+
+  const body =
+    riskNote ??
+    (isWatchOnly
+      ? "This signal is blocked from directional trading due to elevated macro, earnings, or volatility risk."
+      : `Risk level: ${signal.risk_level}. Mode: ${signal.recommended_mode.replace(/_/g, " ")}.`);
+
+  return (
+    <div className={`rounded-lg border px-4 py-3 text-sm ${bannerClass}`}>
+      <p className="font-semibold">{title}</p>
+      <p className="mt-1 leading-6">{body}</p>
+    </div>
+  );
+}
+
+function UnifiedSources({ sources }: { sources: AgentSource[] }) {
+  if (sources.length === 0) {
+    return (
+      <p className="text-sm text-zinc-500">No external sources linked for this signal.</p>
+    );
+  }
+
+  return (
+    <ul className="space-y-2">
+      {sources.map((source, index) => (
+        <li key={`${source.url ?? source.title}-${index}`} className="text-sm">
+          {source.url ? (
+            <a
+              href={source.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 underline dark:text-blue-400"
+            >
+              {source.title}
+            </a>
+          ) : (
+            <span className="text-zinc-700 dark:text-zinc-300">{source.title}</span>
+          )}
+          {source.published_at ? (
+            <span className="ml-2 text-xs text-zinc-500">
+              {new Date(source.published_at).toLocaleDateString()}
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SignalOverview({
+  signal,
+  agentOutputs,
+  riskOutput,
+}: {
+  signal: SignalDetail;
+  agentOutputs: AgentOutputView[];
+  riskOutput: AgentOutputView | undefined;
+}) {
+  const unifiedSources = dedupeSources(agentOutputs);
+
+  return (
+    <section className="space-y-6 rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950">
+      <div>
+        <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
+          Agent vote table
+        </h2>
+        <div className="mt-3">
+          <AgentVoteTable outputs={agentOutputs} />
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
+          Why it fired
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-zinc-700 dark:text-zinc-300">
+          {signal.summary}
+        </p>
+      </div>
+
+      <div>
+        <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
+          Risk warning
+        </h2>
+        <div className="mt-2">
+          <RiskWarning signal={signal} riskOutput={riskOutput} />
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
+          Sources
+        </h2>
+        <div className="mt-2">
+          <UnifiedSources sources={unifiedSources} />
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-sm font-medium uppercase tracking-wide text-zinc-500">
+          Invalidation condition
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-zinc-700 dark:text-zinc-300">
+          {signal.invalidation_condition}
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -514,10 +764,9 @@ export default async function SignalDetailPage({ params }: PageProps) {
   const riskOutput = agent_outputs.find((o) => o.agent_name === "risk_agent");
   const otherAgents = agent_outputs.filter(
     (o) =>
-      o.agent_name !== "news_agent" &&
-      o.agent_name !== "macro_agent" &&
-      o.agent_name !== "fundamentals_agent" &&
-      o.agent_name !== "risk_agent",
+      !VOTE_AGENT_ORDER.includes(
+        o.agent_name as (typeof VOTE_AGENT_ORDER)[number],
+      ),
   );
 
   const isWatchOnly =
@@ -555,9 +804,6 @@ export default async function SignalDetailPage({ params }: PageProps) {
           <h1 className="mt-3 text-2xl font-semibold text-zinc-950 dark:text-zinc-50">
             {signal.title}
           </h1>
-          <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-            {signal.summary}
-          </p>
           <div className="mt-4 flex flex-wrap gap-4 text-sm text-zinc-500">
             <span>Final score: {signal.final_score}</span>
             <span>Confidence: {signal.confidence}%</span>
@@ -566,6 +812,16 @@ export default async function SignalDetailPage({ params }: PageProps) {
         </header>
 
         <div className="mt-6 space-y-4">
+          <SignalOverview
+            signal={signal}
+            agentOutputs={agent_outputs}
+            riskOutput={riskOutput}
+          />
+
+          <h2 className="pt-2 text-sm font-medium uppercase tracking-wide text-zinc-500">
+            Agent details
+          </h2>
+
           {newsOutput ? (
             <NewsAgentSection output={newsOutput} />
           ) : (
