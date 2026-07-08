@@ -8,10 +8,11 @@ from app.db import get_db
 from app.models.agent_output import AgentOutputRecord
 from app.models.signal_run import SignalRun
 from app.schemas.signal import SignalResponse, SignalsResponse
-from app.schemas.signal_detail import (
-    AgentOutputView,
-    SignalDetailResponse,
-    SignalDetailSignal,
+from app.schemas.signal_detail import SignalDetailResponse
+from app.services.paper_trades import (
+    derived_entry_price,
+    estimate_exit_price,
+    get_latest_paper_trade,
 )
 
 router = APIRouter()
@@ -40,7 +41,12 @@ def get_signal_detail(
         .order_by(AgentOutputRecord.agent_name)
     ).all()
 
-    return SignalDetailResponse(
-        signal=SignalDetailSignal.from_signal_run(signal_run),
-        agent_outputs=[AgentOutputView.from_record(row) for row in agent_outputs],
+    paper_trade = get_latest_paper_trade(db, signal_run_id)
+
+    return SignalDetailResponse.build(
+        signal_run=signal_run,
+        agent_outputs=agent_outputs,
+        derived_entry_price=derived_entry_price(db, signal_run),
+        paper_trade=paper_trade,
+        db=db,
     )

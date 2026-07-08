@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 type DashboardShellProps = {
-  watchlist: ReactNode;
+  watchlist?: ReactNode;
   children: ReactNode;
   error?: string | null;
 };
@@ -25,6 +25,12 @@ export function DashboardShell({
             </h1>
           </div>
           <div className="flex items-center gap-4">
+            <Link
+              href="/paper-trades"
+              className="text-sm font-medium text-zinc-600 underline dark:text-zinc-400"
+            >
+              Paper trades
+            </Link>
             <Link
               href="/admin"
               className="text-sm font-medium text-zinc-600 underline dark:text-zinc-400"

@@ -1,12 +1,17 @@
 from datetime import datetime
-from typing import Any
+from decimal import Decimal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from app.models.agent_output import AgentOutputRecord
+from app.models.paper_trade import PaperTrade
 from app.models.signal_run import SignalRun
+from app.schemas.paper_trade import PaperTradeResponse
 from app.schemas.signal import LABEL_TO_SIGNAL_TYPE, LABEL_TO_TITLE, SignalResponse
+from app.services.paper_trades import estimate_exit_price
 
 
 class AgentOutputView(BaseModel):
@@ -69,3 +74,35 @@ class SignalDetailSignal(BaseModel):
 class SignalDetailResponse(BaseModel):
     signal: SignalDetailSignal
     agent_outputs: list[AgentOutputView]
+    derived_entry_price: Decimal | None = None
+    paper_trade_status: Literal["none", "open", "closed"] = "none"
+    paper_trade: PaperTradeResponse | None = None
+
+    @classmethod
+    def build(
+        cls,
+        signal_run: SignalRun,
+        agent_outputs: list[AgentOutputRecord],
+        derived_entry_price: Decimal | None,
+        paper_trade: PaperTrade | None,
+        db: Session | None = None,
+    ) -> "SignalDetailResponse":
+        status: Literal["none", "open", "closed"] = "none"
+        trade_response: PaperTradeResponse | None = None
+        if paper_trade is not None:
+            status = paper_trade.status  # type: ignore[assignment]
+            estimated_exit = None
+            if paper_trade.status == "open" and db is not None:
+                estimated_exit = estimate_exit_price(db, paper_trade)
+            trade_response = PaperTradeResponse.from_trade(
+                paper_trade,
+                estimated_exit_price=estimated_exit,
+            )
+
+        return cls(
+            signal=SignalDetailSignal.from_signal_run(signal_run),
+            agent_outputs=[AgentOutputView.from_record(row) for row in agent_outputs],
+            derived_entry_price=derived_entry_price,
+            paper_trade_status=status,
+            paper_trade=trade_response,
+        )

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { fetchSignalDetail } from "@/lib/api";
+import { PaperTradeActions } from "@/components/signals/PaperTradeActions";
 import type { AgentOutputView, AgentSource, SignalDetail } from "@/types/signals";
 
 type PageProps = {
@@ -755,7 +756,8 @@ export default async function SignalDetailPage({ params }: PageProps) {
     notFound();
   }
 
-  const { signal, agent_outputs } = detail;
+  const { signal, agent_outputs, derived_entry_price, paper_trade_status, paper_trade } =
+    detail;
   const newsOutput = agent_outputs.find((o) => o.agent_name === "news_agent");
   const macroOutput = agent_outputs.find((o) => o.agent_name === "macro_agent");
   const fundamentalsOutput = agent_outputs.find(
@@ -808,6 +810,16 @@ export default async function SignalDetailPage({ params }: PageProps) {
             <span>Final score: {signal.final_score}</span>
             <span>Confidence: {signal.confidence}%</span>
             <span>Risk: {signal.risk_level}</span>
+          </div>
+          <div className="mt-4">
+            <PaperTradeActions
+              signalId={signal.id}
+              symbol={signal.symbol}
+              isWatchOnly={isWatchOnly}
+              derivedEntryPrice={derived_entry_price}
+              paperTradeStatus={paper_trade_status}
+              paperTrade={paper_trade}
+            />
           </div>
         </header>
 

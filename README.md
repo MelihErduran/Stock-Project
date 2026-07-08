@@ -316,3 +316,35 @@ Expected:
 - Six agent output rows per webhook signal run in Postgres
 
 See [docs/agents/risk-rules.md](docs/agents/risk-rules.md) for earnings + low-volume watch-only test.
+
+## Day 11 status
+
+- [x] `paper_trades` table with open/close lifecycle and P/L percent
+- [x] Optional `price` on `technical_signals` for derived entry price
+- [x] `POST /paper-trades`, `GET /paper-trades`, `PATCH /paper-trades/{id}/close`
+- [x] Signal detail includes paper trade status and derived entry price
+- [x] Signal detail paper-trade button + `/paper-trades` page with open/closed trades
+- [x] Automatic entry/exit pricing via GBM model (ATR volatility + signal drift)
+- [x] Documented in [docs/agents/paper-trade-pricing.md](docs/agents/paper-trade-pricing.md)
+
+### Verify Day 11
+
+```bash
+./signal stop && ./signal start
+
+SECRET="$(grep -E '^TRADINGVIEW_WEBHOOK_SECRET=' apps/api/.env | cut -d= -f2- | tr -d "\"'" | head -1)"
+curl -fsS -X POST "http://localhost:8000/webhooks/tradingview?secret=${SECRET}" \
+  -H "Content-Type: application/json" \
+  -d '{"symbol":"NVDA","timeframe":"1D","signal":"bullish","technical_score":78,"trend_score":1,"momentum_score":1,"volume_score":1,"relative_volume":2.4,"atr":12.5,"price":125.50,"bar_time":"2026-07-06T12:00:00Z"}'
+
+sleep 3
+open http://localhost:3000
+```
+
+Expected:
+- Open a signal detail page and click **Open paper trade** — entry price is set automatically (webhook `price` or symbol reference)
+- Close with **Close at model price** — exit uses GBM simulation (volatility from ATR, drift from signal score)
+- Dashboard shows **Open Paper Trades**
+- `/paper-trades` lists open trades; closed trades show realized P/L
+
+See [docs/agents/paper-trade-pricing.md](docs/agents/paper-trade-pricing.md) for the full pricing model.

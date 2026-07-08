@@ -45,6 +45,7 @@ def receive_tradingview_webhook(
         volume_score=payload.volume_score,
         relative_volume=payload.relative_volume,
         atr=payload.atr,
+        price=payload.price,
         bar_time=payload.bar_time,
     )
     db.add(technical_signal)

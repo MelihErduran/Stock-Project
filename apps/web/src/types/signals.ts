@@ -85,4 +85,27 @@ export type SignalDetail = {
 export type SignalDetailResponse = {
   signal: SignalDetail;
   agent_outputs: AgentOutputView[];
+  derived_entry_price: string | null;
+  paper_trade_status: "none" | "open" | "closed";
+  paper_trade: PaperTrade | null;
+};
+
+export type PaperTrade = {
+  id: string;
+  signal_run_id: string;
+  symbol: string;
+  direction: "long" | "short";
+  entry_price: string;
+  entry_time: string;
+  exit_price: string | null;
+  exit_time: string | null;
+  status: "open" | "closed";
+  pnl_percent: string | null;
+  created_at: string;
+  pricing_model: string;
+  estimated_exit_price: string | null;
+};
+
+export type PaperTradesResponse = {
+  items: PaperTrade[];
 };

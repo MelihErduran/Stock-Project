@@ -60,7 +60,10 @@ def test_signal_detail_returns_agent_outputs():
 
     db = MagicMock()
     db.get.return_value = signal_run
-    db.scalars.return_value.all.return_value = [news_output]
+    scalars_result = MagicMock()
+    scalars_result.all.return_value = [news_output]
+    scalars_result.first.return_value = None
+    db.scalars.return_value = scalars_result
 
     def override_get_db():
         yield db
@@ -74,5 +77,7 @@ def test_signal_detail_returns_agent_outputs():
         assert len(data["agent_outputs"]) == 1
         assert data["agent_outputs"][0]["agent_name"] == "news_agent"
         assert data["agent_outputs"][0]["raw_json"]["catalyst"] == "earnings"
+        assert data["paper_trade_status"] == "none"
+        assert data["paper_trade"] is None
     finally:
         app.dependency_overrides.clear()

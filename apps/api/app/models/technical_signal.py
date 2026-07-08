@@ -25,6 +25,7 @@ class TechnicalSignal(Base):
     volume_score: Mapped[int] = mapped_column(Integer, nullable=False)
     relative_volume: Mapped[Decimal] = mapped_column(Numeric(8, 2), nullable=False)
     atr: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
     bar_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

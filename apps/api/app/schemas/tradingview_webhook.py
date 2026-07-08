@@ -16,6 +16,7 @@ class TradingViewWebhookRequest(BaseModel):
     volume_score: int = Field(ge=-1, le=1)
     relative_volume: Decimal = Field(ge=0)
     atr: Decimal | None = Field(default=None, ge=0)
+    price: Decimal | None = Field(default=None, gt=0)
     bar_time: datetime
 
     @field_validator("symbol")
