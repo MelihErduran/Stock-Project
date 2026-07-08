@@ -21,6 +21,8 @@ from app.models.agent_output import AgentOutputRecord
 from app.models.signal_run import SignalRun
 from app.models.technical_signal import TechnicalSignal
 
+from app.services.email_alerts import send_signal_alert
+
 logger = logging.getLogger(__name__)
 
 
@@ -226,4 +228,13 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
 
     db.commit()
     db.refresh(signal_run)
+
+    try:
+        send_signal_alert(db, signal_run)
+    except Exception:
+        logger.exception(
+            "Alert dispatch failed for signal_run %s — signal persisted",
+            signal_run.id,
+        )
+
     return signal_run

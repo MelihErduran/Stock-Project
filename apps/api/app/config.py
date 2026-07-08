@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     news_lookback_days: int = 7
     macro_lookahead_days: int = 14
     earnings_risk_hours: int = 48
+    app_base_url: str = "http://localhost:3000"
+    alert_email_to: str = ""
+    alert_email_from: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_use_tls: bool = True
 
 
 settings = Settings()

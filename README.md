@@ -348,3 +348,32 @@ Expected:
 - `/paper-trades` lists open trades; closed trades show realized P/L
 
 See [docs/agents/paper-trade-pricing.md](docs/agents/paper-trade-pricing.md) for the full pricing model.
+
+## Day 12 status
+
+- [x] Per-signal email alert via SMTP when fusion completes
+- [x] `alerts` table with sent/failed/skipped audit log
+- [x] `GET /admin/alerts` + alert log on `/admin`
+- [x] Orchestrator dispatches email after signal commit (failures do not roll back signal)
+- [x] Documented in [docs/agents/notifications.md](docs/agents/notifications.md)
+
+### Verify Day 12
+
+Configure SMTP in `apps/api/.env` (see [docs/agents/notifications.md](docs/agents/notifications.md)), then:
+
+```bash
+cd apps/api && .venv/bin/alembic upgrade head
+./signal stop && ./signal start
+
+SECRET="$(grep -E '^TRADINGVIEW_WEBHOOK_SECRET=' apps/api/.env | cut -d= -f2- | tr -d "\"'" | head -1)"
+curl -fsS -X POST "http://localhost:8000/webhooks/tradingview?secret=${SECRET}" \
+  -H "Content-Type: application/json" \
+  -d '{"symbol":"NVDA","timeframe":"1D","signal":"bullish","technical_score":78,"trend_score":1,"momentum_score":1,"volume_score":1,"relative_volume":2.4,"atr":12.5,"price":125.50,"bar_time":"2026-07-06T12:00:00Z"}'
+
+sleep 3
+open http://localhost:3000/admin
+```
+
+Expected:
+- Founder inbox receives signal email at `ALERT_EMAIL_TO`
+- `/admin` alert log shows status **`sent`**

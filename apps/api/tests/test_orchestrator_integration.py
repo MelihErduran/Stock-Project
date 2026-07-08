@@ -111,7 +111,7 @@ def test_orchestrator_persists_six_agent_outputs():
 
     assert signal_run is not None
     assert signal_run.signal_label == "cautious_bullish"
-    assert len(added) == 7  # signal_run + 6 agent outputs
+    assert len(added) == 8  # signal_run + 6 agent outputs + alert log
     agent_names = {
         obj.agent_name for obj in added if getattr(obj, "agent_name", None)
     }
@@ -123,4 +123,5 @@ def test_orchestrator_persists_six_agent_outputs():
         "risk_agent",
         "fusion_agent",
     }
-    db.commit.assert_called_once()
+    db.commit.assert_called()
+    assert db.commit.call_count == 2  # signal run + alert log

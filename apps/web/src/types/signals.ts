@@ -109,3 +109,20 @@ export type PaperTrade = {
 export type PaperTradesResponse = {
   items: PaperTrade[];
 };
+
+export type Alert = {
+  id: string;
+  signal_run_id: string | null;
+  symbol: string | null;
+  channel: string;
+  recipient: string;
+  subject: string;
+  status: "pending" | "sent" | "failed" | "skipped";
+  error_message: string | null;
+  sent_at: string | null;
+  created_at: string;
+};
+
+export type AlertsResponse = {
+  items: Alert[];
+};

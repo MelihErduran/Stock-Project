@@ -1,4 +1,5 @@
 import type {
+  AlertsResponse,
   HealthResponse,
   PaperTrade,
   PaperTradesResponse,
@@ -42,6 +43,10 @@ export async function fetchSignals(): Promise<SignalsResponse> {
 
 export async function fetchTechnicalSignals(): Promise<TechnicalSignalsResponse> {
   return apiFetch<TechnicalSignalsResponse>("/admin/technical-signals");
+}
+
+export async function fetchAlerts(): Promise<AlertsResponse> {
+  return apiFetch<AlertsResponse>("/admin/alerts");
 }
 
 export async function fetchSignalDetail(id: string): Promise<SignalDetailResponse> {
