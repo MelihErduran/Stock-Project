@@ -187,6 +187,13 @@ setup_api() {
     touch "$agents_stamp"
   fi
 
+  local backtest_stamp="$API_DIR/.venv/.signalos-backtest-installed"
+  if [[ ! -f "$backtest_stamp" || "$ROOT_DIR/apps/backtest/pyproject.toml" -nt "$backtest_stamp" ]]; then
+    log "installing backtest package"
+    "$API_DIR/.venv/bin/python" -m pip install -e "$ROOT_DIR/apps/backtest[dev]"
+    touch "$backtest_stamp"
+  fi
+
   if [[ ! -x "$API_DIR/.venv/bin/uvicorn" || ! -f "$api_stamp" || "$API_DIR/pyproject.toml" -nt "$api_stamp" ]]; then
     log "installing api dependencies"
     "$API_DIR/.venv/bin/python" -m pip install -e "$API_DIR[dev]"
@@ -458,6 +465,11 @@ cmd_status() {
   fi
 }
 
+cmd_backtest() {
+  setup_api
+  "$API_DIR/.venv/bin/python" -m backtest "$@"
+}
+
 usage() {
   cat <<EOF
 Usage: ./signal <command>
@@ -469,6 +481,11 @@ Commands:
   tunnel         Start ngrok and print TradingView webhook URL
   webhook        Show current TradingView webhook URL
   test-webhook   Send a test alert through the tunnel
+  backtest       Run historical backtest (run | tune)
+
+Examples:
+  ./signal backtest run --symbols NVDA,AAPL --from 2023-01-01 --to 2025-06-01
+  ./signal backtest tune --grid fusion_technical=0.25,0.30,0.35
 
 EOF
 }
@@ -482,6 +499,7 @@ main() {
     tunnel) cmd_tunnel ;;
     webhook) cmd_webhook ;;
     test-webhook) cmd_test_webhook ;;
+    backtest) shift; cmd_backtest "$@" ;;
     "" | -h | --help | help) usage ;;
     *) die "unknown command: $cmd (try ./signal start)" ;;
   esac

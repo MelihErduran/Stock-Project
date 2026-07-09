@@ -2,8 +2,9 @@ from datetime import datetime
 
 from agents.base import AgentOutput, AgentSource
 from agents.fusion_result import FusionResult
+from agents.fusion_weights import FusionWeights
 from agents.fundamentals_fetcher import FundamentalsSnapshot, hours_until_earnings
-from agents.fundamentals_output import FundamentalsAgentOutput
+from agents.fundamentals_output import FundamentalsAgentOutput, FundamentalsMetrics
 from agents.macro_calendar import MacroEvent, hours_until_event
 from agents.macro_output import MacroAgentOutput
 from agents.news_fetcher import NewsArticle
@@ -243,16 +244,11 @@ def fallback_fusion_v1(technical: AgentOutput, news: AgentOutput) -> FusionResul
     )
 
 
-def _events_payload(events: list[MacroEvent]) -> list[dict]:
-    return [event.model_dump(mode="json") for event in events]
-
-
 def fallback_macro_agent(
     symbol: str,
     events: list[MacroEvent],
     bar_time: datetime,
 ) -> MacroAgentOutput:
-    upcoming = _events_payload(events)
     if not events:
         return MacroAgentOutput(
             agent_name="macro_agent",
@@ -271,7 +267,7 @@ def fallback_macro_agent(
             ],
             needs_human_review=False,
             regime_label="neutral",
-            upcoming_events=upcoming,
+            upcoming_events=[],
         )
 
     risk_flags: list[str] = []
@@ -335,7 +331,7 @@ def fallback_macro_agent(
         ],
         needs_human_review=regime_label == "event_risk_high",
         regime_label=regime_label,  # type: ignore[arg-type]
-        upcoming_events=upcoming,
+        upcoming_events=events,
     )
 
 
@@ -419,10 +415,10 @@ def fallback_fundamentals_agent(
             quality_label="neutral",
             earnings_risk_flag=False,
             earnings_date=None,
-            metrics={},
+            metrics=FundamentalsMetrics(),
         )
 
-    metrics = snapshot.metrics_dict()
+    metrics = FundamentalsMetrics.from_snapshot(snapshot)
     risk_flags: list[str] = []
     quality_label = "neutral"
     score = 0
@@ -718,15 +714,17 @@ def fallback_fusion_v4(
     macro: MacroAgentOutput,
     fundamentals: FundamentalsAgentOutput,
     risk: RiskAgentOutput,
+    *,
+    weights: FusionWeights | None = None,
 ) -> FusionResult:
-    # Day 9: full spec formula with risk penalty subtraction.
+    w = weights or FusionWeights()
     base = (
-        0.30 * technical.score
-        + 0.20 * news.score
-        + 0.15 * macro.score
-        + 0.15 * fundamentals.score
+        w.technical * technical.score
+        + w.news * news.score
+        + w.macro * macro.score
+        + w.fundamentals * fundamentals.score
     )
-    final_score = max(-100, min(100, round(base - 0.20 * risk.risk_penalty)))
+    final_score = max(-100, min(100, round(base - w.risk_penalty * risk.risk_penalty)))
 
     parts = [technical.summary]
     if news.summary and news.confidence > 0:

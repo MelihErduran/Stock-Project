@@ -433,3 +433,28 @@ Demo account:
 - Email: `demo@signalos.app`
 - Password: `DemoSignal2026!`
 - Pre-loaded watchlist: NVDA, AAPL, TSLA, MSFT, AMZN, SPY
+
+## Backtesting
+
+Historical full-pipeline backtests replay daily bars through all agents and measure 1d/5d/20d forward returns, win rate, and SPY/QQQ alpha. With `GEMINI_API_KEY` and `FINNHUB_API_KEY` in `apps/api/.env`, backtests auto-run live agents (cached on re-run).
+
+```bash
+# Auto-live when keys are in apps/api/.env; fallback otherwise
+./signal backtest run \
+  --symbols NVDA,AAPL,MSFT \
+  --from 2023-01-01 \
+  --to 2025-06-01 \
+  --horizon 5
+
+# Smoke test live agents (5 events)
+./signal backtest run \
+  --symbols NVDA \
+  --from 2024-01-01 --to 2024-06-01 \
+  --max-events 5
+
+./signal backtest tune \
+  --symbols NVDA,AAPL \
+  --grid fusion_technical=0.25,0.30,0.35
+```
+
+Reports land in `.signal/backtests/`. See [docs/backtesting.md](docs/backtesting.md).

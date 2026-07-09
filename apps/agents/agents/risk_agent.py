@@ -17,6 +17,7 @@ def run_risk_agent(
     *,
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
+    llm_provider: str = "gemini",
 ) -> RiskAgentOutput:
     if not api_key:
         return fallback_risk_agent(
@@ -43,6 +44,7 @@ def run_risk_agent(
             output_key="risk_output",
             api_key=api_key,
             model=model,
+            llm_provider=llm_provider,
         )
     except Exception:
         return fallback_risk_agent(

@@ -1,18 +1,7 @@
 import logging
 from decimal import Decimal
 
-from agents import (
-    fetch_company_news,
-    fetch_fundamentals,
-    get_upcoming_macro_events,
-    run_fusion_v4,
-    run_fundamentals_agent,
-    run_macro_agent,
-    run_news_agent,
-    run_risk_agent,
-    run_technical_agent,
-)
-from agents.base import AgentOutput
+from agents import run_signal_pipeline
 from agents.technical_input import TechnicalSignalInput
 from sqlalchemy.orm import Session
 
@@ -20,7 +9,6 @@ from app.config import settings
 from app.models.agent_output import AgentOutputRecord
 from app.models.signal_run import SignalRun
 from app.models.technical_signal import TechnicalSignal
-
 from app.services.email_alerts import send_signal_alert
 
 logger = logging.getLogger(__name__)
@@ -42,18 +30,11 @@ def _technical_input(technical_signal: TechnicalSignal) -> TechnicalSignalInput:
     )
 
 
-def _agent_kwargs() -> dict[str, str | None]:
-    api_key = settings.gemini_api_key.strip() or None
-    if api_key is None:
-        logger.warning("GEMINI_API_KEY not set — using fallback agents")
-    return {"api_key": api_key, "model": settings.gemini_model}
-
-
 def _store_agent_output(
     db: Session,
     *,
     signal_run_id,
-    agent_output: AgentOutput,
+    agent_output,
 ) -> None:
     sources = [source.model_dump() for source in agent_output.sources]
     record = AgentOutputRecord(
@@ -96,90 +77,21 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
     if technical_signal is None:
         return None
 
-    agent_kwargs = _agent_kwargs()
-    technical_input = _technical_input(technical_signal)
-    technical_output = run_technical_agent(technical_input, **agent_kwargs)
+    api_key = settings.gemini_api_key.strip() or None
+    if api_key is None:
+        logger.warning("GEMINI_API_KEY not set — using fallback agents")
 
-    finnhub_key = settings.finnhub_api_key.strip()
-    articles = fetch_company_news(
-        technical_signal.symbol,
-        finnhub_key,
-        days_back=settings.news_lookback_days,
-    )
-    logger.info(
-        "news fetch for %s: %d articles",
-        technical_signal.symbol,
-        len(articles),
-    )
-
-    news_output = run_news_agent(
-        technical_signal.symbol,
-        articles,
-        **agent_kwargs,
-    )
-
-    macro_events = get_upcoming_macro_events(
-        technical_signal.bar_time,
-        days_ahead=settings.macro_lookahead_days,
-        finnhub_api_key=finnhub_key,
-    )
-    macro_output = run_macro_agent(
-        technical_signal.symbol,
-        macro_events,
-        technical_signal.bar_time,
-        **agent_kwargs,
-    )
-    logger.info(
-        "macro events for %s: %d upcoming, regime=%s",
-        technical_signal.symbol,
-        len(macro_events),
-        macro_output.regime_label,
-    )
-
-    fundamentals_snapshot = fetch_fundamentals(
-        technical_signal.symbol,
-        technical_signal.bar_time,
-        finnhub_api_key=finnhub_key,
-    )
-    fundamentals_output = run_fundamentals_agent(
-        technical_signal.symbol,
-        fundamentals_snapshot,
-        technical_signal.bar_time,
+    result = run_signal_pipeline(
+        _technical_input(technical_signal),
+        finnhub_api_key=settings.finnhub_api_key.strip(),
+        news_lookback_days=settings.news_lookback_days,
+        macro_lookahead_days=settings.macro_lookahead_days,
         earnings_risk_hours=settings.earnings_risk_hours,
-        **agent_kwargs,
-    )
-    logger.info(
-        "fundamentals for %s: quality=%s, earnings_risk=%s",
-        technical_signal.symbol,
-        fundamentals_output.quality_label,
-        fundamentals_output.earnings_risk_flag,
+        api_key=api_key,
+        model=settings.gemini_model,
     )
 
-    risk_output = run_risk_agent(
-        technical_input,
-        technical_output,
-        news_output,
-        macro_output,
-        fundamentals_output,
-        **agent_kwargs,
-    )
-    logger.info(
-        "risk for %s: penalty=%d, cap=%s, no_trade=%s",
-        technical_signal.symbol,
-        risk_output.risk_penalty,
-        risk_output.confidence_cap,
-        risk_output.no_trade_flag,
-    )
-
-    fusion_result = run_fusion_v4(
-        technical_output,
-        news_output,
-        macro_output,
-        fundamentals_output,
-        risk_output,
-        **agent_kwargs,
-    )
-
+    fusion_result = result.fusion
     signal_run = SignalRun(
         technical_signal_id=technical_signal.id,
         symbol=technical_signal.symbol,
@@ -194,31 +106,18 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
     db.add(signal_run)
     db.flush()
 
-    _store_agent_output(
-        db,
-        signal_run_id=signal_run.id,
-        agent_output=technical_output,
-    )
-    _store_agent_output(
-        db,
-        signal_run_id=signal_run.id,
-        agent_output=news_output,
-    )
-    _store_agent_output(
-        db,
-        signal_run_id=signal_run.id,
-        agent_output=macro_output,
-    )
-    _store_agent_output(
-        db,
-        signal_run_id=signal_run.id,
-        agent_output=fundamentals_output,
-    )
-    _store_agent_output(
-        db,
-        signal_run_id=signal_run.id,
-        agent_output=risk_output,
-    )
+    for agent_output in (
+        result.technical,
+        result.news,
+        result.macro,
+        result.fundamentals,
+        result.risk,
+    ):
+        _store_agent_output(
+            db,
+            signal_run_id=signal_run.id,
+            agent_output=agent_output,
+        )
     _store_fusion_output(
         db,
         signal_run_id=signal_run.id,

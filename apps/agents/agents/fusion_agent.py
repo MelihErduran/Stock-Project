@@ -1,8 +1,9 @@
 import json
 
 from agents.base import AgentOutput
-from agents.fallback import fallback_fusion_v1, fallback_fusion_v2, fallback_fusion_v3, fallback_fusion_v4
 from agents.fusion_result import FusionResult
+from agents.fallback import fallback_fusion_v1, fallback_fusion_v2, fallback_fusion_v3, fallback_fusion_v4
+from agents.fusion_weights import FusionWeights
 from agents.fundamentals_output import FundamentalsAgentOutput
 from agents.macro_output import MacroAgentOutput
 from agents.risk_output import RiskAgentOutput
@@ -13,6 +14,7 @@ def run_fusion_v0(
     *,
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
+    llm_provider: str = "gemini",
 ) -> FusionResult:
     if not api_key:
         from agents.fallback import fallback_fusion_v0
@@ -30,6 +32,7 @@ def run_fusion_v0(
             output_key="fusion_output",
             api_key=api_key,
             model=model,
+            llm_provider=llm_provider,
         )
     except Exception:
         from agents.fallback import fallback_fusion_v0
@@ -43,6 +46,7 @@ def run_fusion_v1(
     *,
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
+    llm_provider: str = "gemini",
 ) -> FusionResult:
     if not api_key:
         return fallback_fusion_v1(technical, news)
@@ -61,6 +65,7 @@ def run_fusion_v1(
             output_key="fusion_output",
             api_key=api_key,
             model=model,
+            llm_provider=llm_provider,
         )
     except Exception:
         return fallback_fusion_v1(technical, news)
@@ -73,6 +78,7 @@ def run_fusion_v2(
     *,
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
+    llm_provider: str = "gemini",
 ) -> FusionResult:
     if not api_key:
         return fallback_fusion_v2(technical, news, macro)
@@ -95,6 +101,7 @@ def run_fusion_v2(
             output_key="fusion_output",
             api_key=api_key,
             model=model,
+            llm_provider=llm_provider,
         )
     except Exception:
         return fallback_fusion_v2(technical, news, macro)
@@ -108,6 +115,7 @@ def run_fusion_v3(
     *,
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
+    llm_provider: str = "gemini",
 ) -> FusionResult:
     if not api_key:
         return fallback_fusion_v3(technical, news, macro, fundamentals)
@@ -131,6 +139,7 @@ def run_fusion_v3(
             output_key="fusion_output",
             api_key=api_key,
             model=model,
+            llm_provider=llm_provider,
         )
     except Exception:
         return fallback_fusion_v3(technical, news, macro, fundamentals)
@@ -145,9 +154,13 @@ def run_fusion_v4(
     *,
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
+    llm_provider: str = "gemini",
+    fusion_weights: FusionWeights | None = None,
 ) -> FusionResult:
     if not api_key:
-        return fallback_fusion_v4(technical, news, macro, fundamentals, risk)
+        return fallback_fusion_v4(
+            technical, news, macro, fundamentals, risk, weights=fusion_weights
+        )
 
     try:
         from agents.llm_runner import run_structured_agent
@@ -169,6 +182,9 @@ def run_fusion_v4(
             output_key="fusion_output",
             api_key=api_key,
             model=model,
+            llm_provider=llm_provider,
         )
     except Exception:
-        return fallback_fusion_v4(technical, news, macro, fundamentals, risk)
+        return fallback_fusion_v4(
+            technical, news, macro, fundamentals, risk, weights=fusion_weights
+        )

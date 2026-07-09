@@ -24,9 +24,20 @@ SignalOS Day 6 uses [Finnhub](https://finnhub.io/) for ticker-specific company n
 
 Implemented in [`apps/agents/agents/news_fetcher.py`](../../apps/agents/agents/news_fetcher.py):
 
-- Prefer articles from the last **72 hours**
+- Prefer articles from the last **72 hours** (relative to signal `bar_time` in backtests)
 - Keep older articles only when headline/summary matches catalyst keywords (earnings, FDA, lawsuit, merger, etc.)
-- Cap at **10 articles** per signal run (token budget for Gemini)
+- Exclude articles published **after** `bar_time` (point-in-time replay)
+- Cap at **10 articles** per signal run (token budget for LLM)
+
+### Historical backtests
+
+Finnhub free tier company news is limited to roughly **one year** of history. For older `bar_time` values the fetcher falls back in order:
+
+1. Finnhub API (when data exists)
+2. Disk cache at `.signal/news_cache/{SYMBOL}/{from}_{to}.json` (auto-populated on successful Finnhub fetches)
+3. Seed archive at [`apps/agents/data/news_seed.json`](../../apps/agents/data/news_seed.json)
+
+Recent live fetches are cached automatically so re-runs and nearby backtest dates can reuse real headlines.
 
 ## Limits
 

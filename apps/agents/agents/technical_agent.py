@@ -8,6 +8,7 @@ def run_technical_agent(
     *,
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
+    llm_provider: str = "gemini",
 ) -> AgentOutput:
     if not api_key:
         return fallback_technical_agent(input_data)
@@ -23,6 +24,7 @@ def run_technical_agent(
             output_key="technical_output",
             api_key=api_key,
             model=model,
+            llm_provider=llm_provider,
         )
     except Exception:
         return fallback_technical_agent(input_data)

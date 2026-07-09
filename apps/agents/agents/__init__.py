@@ -7,9 +7,11 @@ from agents.fusion_agent import (
     run_fusion_v4,
 )
 from agents.fusion_result import FusionResult
+from agents.fusion_weights import FusionWeights
+from agents.pipeline import PipelineResult, run_signal_pipeline
 from agents.fundamentals_agent import run_fundamentals_agent
 from agents.fundamentals_fetcher import FundamentalsSnapshot, fetch_fundamentals
-from agents.fundamentals_output import FundamentalsAgentOutput
+from agents.fundamentals_output import FundamentalsAgentOutput, FundamentalsMetrics
 from agents.macro_agent import run_macro_agent
 from agents.macro_calendar import MacroEvent, get_upcoming_macro_events
 from agents.macro_output import MacroAgentOutput
@@ -25,12 +27,15 @@ __all__ = [
     "AgentOutput",
     "AgentSource",
     "FusionResult",
+    "FusionWeights",
     "FundamentalsAgentOutput",
+    "FundamentalsMetrics",
     "FundamentalsSnapshot",
     "MacroAgentOutput",
     "MacroEvent",
     "NewsAgentOutput",
     "NewsArticle",
+    "PipelineResult",
     "RiskAgentOutput",
     "TechnicalSignalInput",
     "fetch_company_news",
@@ -45,5 +50,6 @@ __all__ = [
     "run_macro_agent",
     "run_news_agent",
     "run_risk_agent",
+    "run_signal_pipeline",
     "run_technical_agent",
 ]

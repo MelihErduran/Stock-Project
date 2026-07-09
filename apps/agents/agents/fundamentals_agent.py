@@ -14,6 +14,7 @@ def run_fundamentals_agent(
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
     earnings_risk_hours: int = 48,
+    llm_provider: str = "gemini",
 ) -> FundamentalsAgentOutput:
     if not api_key or snapshot is None:
         return fallback_fundamentals_agent(
@@ -41,6 +42,7 @@ def run_fundamentals_agent(
             output_key="fundamentals_output",
             api_key=api_key,
             model=model,
+            llm_provider=llm_provider,
         )
     except Exception:
         return fallback_fundamentals_agent(

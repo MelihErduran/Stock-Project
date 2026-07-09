@@ -11,6 +11,7 @@ def run_news_agent(
     *,
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
+    llm_provider: str = "gemini",
 ) -> NewsAgentOutput:
     if not api_key or not articles:
         return fallback_news_agent(symbol, articles)
@@ -29,6 +30,7 @@ def run_news_agent(
             output_key="news_output",
             api_key=api_key,
             model=model,
+            llm_provider=llm_provider,
         )
     except Exception:
         return fallback_news_agent(symbol, articles)

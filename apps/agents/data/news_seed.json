@@ -1,0 +1,122 @@
+[
+  {
+    "symbol": "NVDA",
+    "headline": "Nvidia unveils next-gen AI chips at CES 2024",
+    "summary": "Nvidia announced new GeForce and data-center GPUs aimed at generative AI workloads, reinforcing demand for accelerated computing.",
+    "url": "https://example.com/nvda-ces-2024",
+    "source": "Reuters",
+    "published_at": "2024-01-02T16:00:00+00:00"
+  },
+  {
+    "symbol": "NVDA",
+    "headline": "Analysts raise Nvidia price targets on AI server demand",
+    "summary": "Wall Street analysts cited strong hyperscaler capex and tight H100 supply as drivers for continued revenue growth.",
+    "url": "https://example.com/nvda-analyst-2024",
+    "source": "Bloomberg",
+    "published_at": "2024-01-04T13:30:00+00:00"
+  },
+  {
+    "symbol": "NVDA",
+    "headline": "Nvidia partners expand enterprise AI deployments",
+    "summary": "Major cloud providers highlighted expanded Nvidia-based instances for enterprise AI training and inference.",
+    "url": "https://example.com/nvda-cloud-2024",
+    "source": "CNBC",
+    "published_at": "2024-01-07T18:45:00+00:00"
+  },
+  {
+    "symbol": "NVDA",
+    "headline": "Semiconductor rally lifts Nvidia ahead of earnings season",
+    "summary": "Chip stocks gained as investors positioned for strong datacenter demand and improving supply for AI accelerators.",
+    "url": "https://example.com/nvda-rally-jan-2024",
+    "source": "MarketWatch",
+    "published_at": "2024-01-25T10:15:00+00:00"
+  },
+  {
+    "symbol": "NVDA",
+    "headline": "Nvidia earnings preview: investors watch data-center guidance",
+    "summary": "Ahead of quarterly results, traders focused on data-center revenue growth and Blackwell product rollout timing.",
+    "url": "https://example.com/nvda-earnings-preview-feb-2024",
+    "source": "Barron's",
+    "published_at": "2024-02-15T14:00:00+00:00"
+  },
+  {
+    "symbol": "NVDA",
+    "headline": "Nvidia beats earnings expectations on surging AI demand",
+    "summary": "Nvidia reported better-than-expected revenue and guidance, citing strong demand for Hopper GPUs from cloud and enterprise customers.",
+    "url": "https://example.com/nvda-earnings-beat-feb-2024",
+    "source": "Reuters",
+    "published_at": "2024-02-21T21:30:00+00:00"
+  },
+  {
+    "symbol": "NVDA",
+    "headline": "Nvidia stock pulls back after extended AI-driven rally",
+    "summary": "Shares eased as investors took profits following a multi-month surge tied to generative AI infrastructure spending.",
+    "url": "https://example.com/nvda-pullback-mar-2024",
+    "source": "WSJ",
+    "published_at": "2024-03-08T15:20:00+00:00"
+  },
+  {
+    "symbol": "NVDA",
+    "headline": "Nvidia announces expanded AI software stack for developers",
+    "summary": "The company highlighted new CUDA and inference software tools designed to widen adoption across industries.",
+    "url": "https://example.com/nvda-software-mar-2024",
+    "source": "The Verge",
+    "published_at": "2024-03-18T17:00:00+00:00"
+  },
+  {
+    "symbol": "NVDA",
+    "headline": "Nvidia CEO highlights sustained AI infrastructure buildout",
+    "summary": "Leadership commentary emphasized a multi-year upgrade cycle for accelerated computing across cloud and enterprise customers.",
+    "url": "https://example.com/nvda-ceo-apr-2024",
+    "source": "CNBC",
+    "published_at": "2024-04-12T12:45:00+00:00"
+  },
+  {
+    "symbol": "NVDA",
+    "headline": "Nvidia supply chain partners ramp HBM production",
+    "summary": "Memory suppliers increased high-bandwidth memory output to support next-generation AI GPU shipments.",
+    "url": "https://example.com/nvda-hbm-apr-2024",
+    "source": "Digitimes",
+    "published_at": "2024-04-28T09:30:00+00:00"
+  },
+  {
+    "symbol": "NVDA",
+    "headline": "Nvidia volatility rises ahead of macro-heavy trading week",
+    "summary": "Options markets priced higher implied volatility as traders balanced AI growth optimism with macro event risk.",
+    "url": "https://example.com/nvda-vol-may-2024",
+    "source": "Bloomberg",
+    "published_at": "2024-05-02T16:10:00+00:00"
+  },
+  {
+    "symbol": "AAPL",
+    "headline": "Apple faces mixed analyst sentiment into Q1 results",
+    "summary": "Investors weighed iPhone demand in China against services growth and margin resilience.",
+    "url": "https://example.com/aapl-q1-2024",
+    "source": "Reuters",
+    "published_at": "2024-01-30T14:00:00+00:00"
+  },
+  {
+    "symbol": "AAPL",
+    "headline": "Apple announces expanded AI features for developer ecosystem",
+    "summary": "The company previewed on-device AI tooling for app developers ahead of its annual software conference.",
+    "url": "https://example.com/aapl-ai-2024",
+    "source": "Bloomberg",
+    "published_at": "2024-03-05T18:00:00+00:00"
+  },
+  {
+    "symbol": "MSFT",
+    "headline": "Microsoft Azure AI revenue growth remains in focus",
+    "summary": "Analysts highlighted Copilot adoption and cloud AI services as key drivers for upcoming quarterly results.",
+    "url": "https://example.com/msft-azure-2024",
+    "source": "CNBC",
+    "published_at": "2024-01-22T13:15:00+00:00"
+  },
+  {
+    "symbol": "MSFT",
+    "headline": "Microsoft expands partnership with OpenAI infrastructure providers",
+    "summary": "The company detailed additional capacity investments to support enterprise AI workloads on Azure.",
+    "url": "https://example.com/msft-openai-2024",
+    "source": "WSJ",
+    "published_at": "2024-04-03T11:40:00+00:00"
+  }
+]

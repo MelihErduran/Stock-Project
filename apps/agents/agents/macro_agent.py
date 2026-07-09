@@ -13,6 +13,7 @@ def run_macro_agent(
     *,
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
+    llm_provider: str = "gemini",
 ) -> MacroAgentOutput:
     if not api_key:
         return fallback_macro_agent(symbol, events, bar_time)
@@ -35,6 +36,7 @@ def run_macro_agent(
             output_key="macro_output",
             api_key=api_key,
             model=model,
+            llm_provider=llm_provider,
         )
     except Exception:
         return fallback_macro_agent(symbol, events, bar_time)

@@ -5,9 +5,10 @@ from unittest.mock import MagicMock, patch
 
 from agents.base import AgentOutput, AgentSource
 from agents.fusion_result import FusionResult
-from agents.fundamentals_output import FundamentalsAgentOutput
+from agents.fundamentals_output import FundamentalsAgentOutput, FundamentalsMetrics
 from agents.macro_output import MacroAgentOutput
 from agents.news_output import NewsAgentOutput
+from agents.pipeline import PipelineResult
 from agents.risk_output import RiskAgentOutput
 
 from app.models.technical_signal import TechnicalSignal
@@ -67,7 +68,7 @@ def test_orchestrator_persists_six_agent_outputs():
         confidence=0.55,
         summary="Strong revenue growth.",
         quality_label="strong",
-        metrics={"revenue_growth_pct": 78.0},
+        metrics=FundamentalsMetrics(revenue_growth_pct=78.0),
     )
     mock_risk = RiskAgentOutput(
         agent_name="risk_agent",
@@ -96,16 +97,19 @@ def test_orchestrator_persists_six_agent_outputs():
 
     db.refresh.side_effect = _refresh
 
-    with (
-        patch("app.services.signal_orchestrator.run_technical_agent", return_value=mock_technical),
-        patch("app.services.signal_orchestrator.fetch_company_news", return_value=[]),
-        patch("app.services.signal_orchestrator.run_news_agent", return_value=mock_news),
-        patch("app.services.signal_orchestrator.get_upcoming_macro_events", return_value=[]),
-        patch("app.services.signal_orchestrator.run_macro_agent", return_value=mock_macro),
-        patch("app.services.signal_orchestrator.fetch_fundamentals", return_value=None),
-        patch("app.services.signal_orchestrator.run_fundamentals_agent", return_value=mock_fundamentals),
-        patch("app.services.signal_orchestrator.run_risk_agent", return_value=mock_risk),
-        patch("app.services.signal_orchestrator.run_fusion_v4", return_value=mock_fusion),
+    mock_result = PipelineResult(
+        technical_input=MagicMock(),
+        technical=mock_technical,
+        news=mock_news,
+        macro=mock_macro,
+        fundamentals=mock_fundamentals,
+        risk=mock_risk,
+        fusion=mock_fusion,
+    )
+
+    with patch(
+        "app.services.signal_orchestrator.run_signal_pipeline",
+        return_value=mock_result,
     ):
         signal_run = process_technical_signal(db, technical_signal_id)
 
