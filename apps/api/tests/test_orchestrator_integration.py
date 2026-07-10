@@ -77,7 +77,7 @@ def test_orchestrator_persists_six_agent_outputs():
         confidence=0.5,
         summary="Moderate risk.",
         risk_penalty=20,
-        risk_note="Moderate risk factors present — proceed with caution.",
+        risk_note="Moderate risk factors present - proceed with caution.",
     )
     mock_fusion = FusionResult(
         final_score=48,
@@ -129,3 +129,106 @@ def test_orchestrator_persists_six_agent_outputs():
     }
     db.commit.assert_called()
     assert db.commit.call_count == 2  # signal run + alert log
+
+
+def test_orchestrator_passes_selected_llm_provider_to_pipeline():
+    technical_signal_id = uuid.uuid4()
+    technical_signal = TechnicalSignal(
+        id=technical_signal_id,
+        symbol="NVDA",
+        source="tradingview",
+        timeframe="1D",
+        signal="bullish",
+        technical_score=78,
+        trend_score=1,
+        momentum_score=1,
+        volume_score=1,
+        relative_volume=Decimal("2.40"),
+        atr=Decimal("12.5000"),
+        bar_time=datetime(2026, 7, 6, 20, 0, tzinfo=timezone.utc),
+    )
+
+    db = MagicMock()
+    db.get.return_value = technical_signal
+    db.add.side_effect = lambda obj: None
+    db.refresh.side_effect = lambda obj: setattr(obj, "id", uuid.uuid4())
+
+    mock_technical = AgentOutput(
+        agent_name="technical_agent",
+        symbol="NVDA",
+        score=78,
+        confidence=0.78,
+        summary="Trend aligned.",
+        sources=[AgentSource(title="TradingView webhook")],
+    )
+    mock_result = PipelineResult(
+        technical_input=MagicMock(),
+        technical=mock_technical,
+        news=NewsAgentOutput(
+            agent_name="news_agent",
+            symbol="NVDA",
+            score=0,
+            confidence=0.5,
+            summary="News ok",
+            catalyst="none",
+        ),
+        macro=MacroAgentOutput(
+            agent_name="macro_agent",
+            symbol="NVDA",
+            score=0,
+            confidence=0.5,
+            summary="Macro ok",
+            regime_label="neutral",
+        ),
+        fundamentals=FundamentalsAgentOutput(
+            agent_name="fundamentals_agent",
+            symbol="NVDA",
+            score=0,
+            confidence=0.5,
+            summary="Fundamentals ok",
+            quality_label="strong",
+        ),
+        risk=RiskAgentOutput(
+            agent_name="risk_agent",
+            symbol="NVDA",
+            score=0,
+            confidence=0.5,
+            summary="Risk ok",
+            risk_penalty=0,
+            risk_note="Low risk",
+        ),
+        fusion=FusionResult(
+            final_score=10,
+            signal_label="neutral",
+            confidence=0.5,
+            explanation="Test",
+            risk_level="low",
+            invalidation_condition="N/A",
+            recommended_mode="paper_trade_only",
+        ),
+    )
+
+    with (
+        patch("app.services.signal_orchestrator.settings") as mock_settings,
+        patch(
+            "app.services.signal_orchestrator.run_signal_pipeline",
+            return_value=mock_result,
+        ) as mock_pipeline,
+        patch("app.services.signal_orchestrator.send_signal_alert"),
+    ):
+        mock_settings.llm_provider = "grok"
+        mock_settings.gemini_api_key = ""
+        mock_settings.gemini_model = "gemini-3.5-flash"
+        mock_settings.xai_api_key = "xai-test"
+        mock_settings.xai_model = "grok-3-mini"
+        mock_settings.finnhub_api_key = "finnhub"
+        mock_settings.news_lookback_days = 7
+        mock_settings.macro_lookahead_days = 14
+        mock_settings.earnings_risk_hours = 48
+
+        process_technical_signal(db, technical_signal_id)
+
+    kwargs = mock_pipeline.call_args.kwargs
+    assert kwargs["api_key"] == "xai-test"
+    assert kwargs["model"] == "grok-3-mini"
+    assert kwargs["llm_provider"] == "grok"

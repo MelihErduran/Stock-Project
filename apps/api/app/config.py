@@ -15,8 +15,11 @@ class Settings(BaseSettings):
     api_port: int = 8000
     environment: str = "development"
     tradingview_webhook_secret: str = "dev-secret-change-me"
+    llm_provider: str = "gemini"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash"
+    xai_api_key: str = ""
+    xai_model: str = "grok-3-mini"
     finnhub_api_key: str = ""
     news_lookback_days: int = 7
     macro_lookahead_days: int = 14

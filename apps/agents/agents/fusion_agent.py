@@ -1,4 +1,5 @@
 import json
+from dataclasses import asdict
 
 from agents.base import AgentOutput
 from agents.fusion_result import FusionResult
@@ -172,6 +173,7 @@ def run_fusion_v4(
                 "macro_agent": macro.model_dump(),
                 "fundamentals_agent": fundamentals.model_dump(),
                 "risk_agent": risk.model_dump(),
+                "fusion_weights": asdict(fusion_weights or FusionWeights()),
             }
         )
         return run_structured_agent(

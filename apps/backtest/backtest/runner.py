@@ -15,7 +15,7 @@ from backtest.env import validate_live_preflight
 from backtest.metrics import BacktestMetrics, TradeOutcome, compute_metrics, label_outcome
 from backtest.pipeline import effective_agent_mode, run_backtest_pipeline
 from backtest.price_fetcher import fetch_ohlcv
-from backtest.technical_replay import replay_technical_events
+from backtest.technical_replay import replay_technical_events, warmup_calendar_days
 
 
 @dataclass
@@ -73,7 +73,9 @@ def _run_for_config(config: BacktestConfig, split_label: str) -> BacktestResult:
     )
 
     all_symbols = list(dict.fromkeys([*config.symbols, *config.benchmarks]))
-    frames = fetch_ohlcv(all_symbols, config.start_date, config.end_date)
+    warmup_days = warmup_calendar_days(config.pine)
+    fetch_start = config.start_date - timedelta(days=warmup_days)
+    frames = fetch_ohlcv(all_symbols, fetch_start, config.end_date)
 
     benchmark_frames: dict[str, pd.DataFrame] = {}
     for benchmark in config.benchmarks:
@@ -99,8 +101,15 @@ def _run_for_config(config: BacktestConfig, split_label: str) -> BacktestResult:
             pine=config.pine,
             timeframe=config.timeframe,
         )
+        in_range_events = [
+            event
+            for event in events
+            if config.start_date
+            <= event.technical_input.bar_time.date()
+            <= config.end_date
+        ]
 
-        for event_index, event in enumerate(events, start=1):
+        for event_index, event in enumerate(in_range_events, start=1):
             if config.max_events is not None and events_processed >= config.max_events:
                 break
 
@@ -115,7 +124,7 @@ def _run_for_config(config: BacktestConfig, split_label: str) -> BacktestResult:
                 else str(event.technical_input.bar_time)
             )
             print(
-                f"Processing {symbol.upper()} event {event_index}/{len(events)} "
+                f"Processing {symbol.upper()} event {event_index}/{len(in_range_events)} "
                 f"({bar_date})...",
                 file=sys.stderr,
             )

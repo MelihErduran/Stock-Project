@@ -1,5 +1,7 @@
 from agents.pipeline import PipelineResult, run_signal_pipeline
 
+from agents.llm_config import resolve_llm_credentials
+
 from backtest.config import BacktestConfig
 from backtest.env import live_llm_api_key, resolve_agent_mode
 
@@ -19,9 +21,14 @@ def llm_credentials_for_config(
     if effective_agent_mode(config) != "live":
         return None, config.gemini_model, config.llm_provider
 
-    if config.llm_provider == "grok":
-        return config.xai_api_key, config.xai_model, "grok"
-    return config.gemini_api_key, config.gemini_model, "gemini"
+    api_key, model, provider = resolve_llm_credentials(
+        llm_provider=config.llm_provider,
+        gemini_api_key=config.gemini_api_key,
+        gemini_model=config.gemini_model,
+        xai_api_key=config.xai_api_key,
+        xai_model=config.xai_model,
+    )
+    return api_key, model, provider
 
 
 def live_llm_key_for_config(config: BacktestConfig) -> str:

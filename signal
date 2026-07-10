@@ -485,6 +485,7 @@ Commands:
 
 Examples:
   ./signal backtest run --symbols NVDA,AAPL --from 2023-01-01 --to 2025-06-01
+  ./signal backtest run --universe top100 --from 2025-08-01 --to 2026-07-01 --fallback
   ./signal backtest tune --grid fusion_technical=0.25,0.30,0.35
 
 EOF

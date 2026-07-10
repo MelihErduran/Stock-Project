@@ -43,7 +43,7 @@ def test_fallback_fusion_v4_applies_risk_penalty():
         confidence=0.5,
         summary="Moderate risk.",
         risk_penalty=20,
-        risk_note="Moderate risk factors present — proceed with caution.",
+        risk_note="Moderate risk factors present - proceed with caution.",
     )
 
     fusion = fallback_fusion_v4(technical, news, macro, fundamentals, risk)

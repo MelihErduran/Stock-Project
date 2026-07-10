@@ -12,6 +12,7 @@ from backtest.env import load_backtest_env, _normalize_provider
 from backtest.report import write_report
 from backtest.runner import run_backtest
 from backtest.tune import run_tune
+from backtest.universe import resolve_symbols
 
 
 def _parse_date(value: str) -> date:
@@ -28,8 +29,13 @@ def _resolve_agent_mode_arg(args: argparse.Namespace) -> AgentMode:
 
 def _build_config(args: argparse.Namespace) -> BacktestConfig:
     env = load_backtest_env()
+    symbols = resolve_symbols(
+        symbols=args.symbols,
+        symbols_file=args.symbols_file,
+        universe=args.universe,
+    )
     return BacktestConfig(
-        symbols=[s.strip().upper() for s in args.symbols.split(",") if s.strip()],
+        symbols=symbols,
         start_date=_parse_date(args.start),
         end_date=_parse_date(args.end),
         horizon_days=args.horizon,
@@ -123,6 +129,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--symbols", default="NVDA,AAPL,MSFT")
+    common.add_argument(
+        "--symbols-file",
+        default=None,
+        help="Path to newline/comma-separated tickers (comments with # supported)",
+    )
+    common.add_argument(
+        "--universe",
+        default=None,
+        choices=["top100"],
+        help="Built-in symbol list (apps/backtest/data/)",
+    )
     common.add_argument("--from", dest="start", default="2023-01-01")
     common.add_argument("--to", dest="end", default="2025-06-01")
     common.add_argument("--horizon", type=int, default=5)

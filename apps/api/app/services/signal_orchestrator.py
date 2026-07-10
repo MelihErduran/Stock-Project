@@ -2,6 +2,7 @@ import logging
 from decimal import Decimal
 
 from agents import run_signal_pipeline
+from agents.llm_config import live_api_key_name, normalize_provider, resolve_llm_credentials
 from agents.technical_input import TechnicalSignalInput
 from sqlalchemy.orm import Session
 
@@ -77,9 +78,19 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
     if technical_signal is None:
         return None
 
-    api_key = settings.gemini_api_key.strip() or None
+    llm_provider = normalize_provider(settings.llm_provider)
+    api_key, model, llm_provider = resolve_llm_credentials(
+        llm_provider=llm_provider,
+        gemini_api_key=settings.gemini_api_key,
+        gemini_model=settings.gemini_model,
+        xai_api_key=settings.xai_api_key,
+        xai_model=settings.xai_model,
+    )
     if api_key is None:
-        logger.warning("GEMINI_API_KEY not set — using fallback agents")
+        logger.warning(
+            "%s not set — using fallback agents",
+            live_api_key_name(llm_provider),
+        )
 
     result = run_signal_pipeline(
         _technical_input(technical_signal),
@@ -88,7 +99,8 @@ def process_technical_signal(db: Session, technical_signal_id) -> SignalRun | No
         macro_lookahead_days=settings.macro_lookahead_days,
         earnings_risk_hours=settings.earnings_risk_hours,
         api_key=api_key,
-        model=settings.gemini_model,
+        model=model,
+        llm_provider=llm_provider,
     )
 
     fusion_result = result.fusion

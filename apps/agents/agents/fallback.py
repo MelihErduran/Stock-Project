@@ -642,7 +642,7 @@ def fallback_risk_agent(
 
     if no_trade:
         risk_note = (
-            "High-risk window detected. Recommend watch only — "
+            "High-risk window detected. Recommend watch only - "
             "avoid new directional trades until conditions clear."
         )
     elif penalty >= 40:
@@ -651,7 +651,7 @@ def fallback_risk_agent(
             "prefer paper-trade evaluation only."
         )
     elif penalty > 0:
-        risk_note = "Moderate risk factors present — proceed with caution."
+        risk_note = "Moderate risk factors present - proceed with caution."
     else:
         risk_note = "Risk profile is acceptable for paper-trade evaluation."
 

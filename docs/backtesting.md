@@ -33,7 +33,7 @@ EARNINGS_RISK_HOURS=48
 
 | Key | Purpose |
 |-----|---------|
-| `LLM_PROVIDER` | `gemini` (default) or `grok` for live backtest agents |
+| `LLM_PROVIDER` | `gemini` (default) or `grok` for **all** live agents including fusion |
 | `XAI_API_KEY` | Live agents when `LLM_PROVIDER=grok` |
 | `XAI_MODEL` | Grok model (default: `grok-3-mini`) |
 | `GEMINI_API_KEY` | Live agents when `LLM_PROVIDER=gemini` |
@@ -60,7 +60,7 @@ ERROR: Live backtest requires GEMINI_API_KEY in apps/api/.env
 WARN:  FINNHUB_API_KEY missing — news/macro/fundamentals will use seeds/fallbacks
 ```
 
-**Fusion weights** (`--fusion-*`) affect **fallback** fusion math only. Live fusion uses the Gemini fusion prompt.
+**Fusion weights** (`--fusion-*`) apply to **fallback** fusion math and are passed to the **live** fusion LLM prompt when using Grok or Gemini.
 
 ## Quick start
 
@@ -72,6 +72,34 @@ WARN:  FINNHUB_API_KEY missing — news/macro/fundamentals will use seeds/fallba
   --from 2023-01-01 \
   --to 2025-06-01 \
   --horizon 5
+```
+
+### Top 100 universe (large run)
+
+Use `--universe top100` for the largest S&P 500 names by market cap (`apps/backtest/data/top100.txt`). Start with **fallback** — a full live Grok run can mean thousands of pipeline events and many hours of API time.
+
+```bash
+# Smoke test (first 10 events across the universe)
+./signal backtest run \
+  --universe top100 \
+  --from 2025-08-01 \
+  --to 2026-07-01 \
+  --fallback \
+  --max-events 10
+
+# Full fallback backtest (fast, reproducible)
+./signal backtest run \
+  --universe top100 \
+  --from 2025-08-01 \
+  --to 2026-07-01 \
+  --fallback
+
+# Full live backtest (uses cache on re-run; expect long runtime)
+./signal backtest run \
+  --universe top100 \
+  --from 2025-08-01 \
+  --to 2026-07-01 \
+  --llm-provider grok
 ```
 
 ### Live agents (Grok)
@@ -119,6 +147,8 @@ WARN:  FINNHUB_API_KEY missing — news/macro/fundamentals will use seeds/fallba
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--symbols` | `NVDA,AAPL,MSFT` | Comma-separated tickers |
+| `--universe` | — | Built-in list: `top100` (S&P 500 top 100 by market cap) |
+| `--symbols-file` | — | Path to ticker list file (one per line or comma-separated) |
 | `--from` | `2023-01-01` | Start date (ISO) |
 | `--to` | `2025-06-01` | End date (ISO) |
 | `--horizon` | `5` | Primary horizon for summary output |
@@ -202,7 +232,7 @@ flowchart LR
   returns --> report[JSON + CSV report]
 ```
 
-1. **Price data** — yfinance daily OHLCV (prototype; not production-grade)
+1. **Price data** — yfinance daily OHLCV (prototype; not production-grade). Fetches extra history before `--from` so ATR and relative volume are warmed up (same idea as TradingView chart history).
 2. **Technical replay** — Python port of [`apps/pine/signalos_technical_layer.pine`](../apps/pine/signalos_technical_layer.pine)
 3. **Pipeline** — [`run_signal_pipeline`](../apps/agents/agents/pipeline.py) with point-in-time news (`reference_time=bar_time`)
 4. **Cache** — disk cache keyed by symbol, bar time, agent mode, model, and Finnhub presence

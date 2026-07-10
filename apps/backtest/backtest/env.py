@@ -6,8 +6,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from agents.llm_config import (
+    LlmProvider,
+    live_api_key_name,
+    normalize_provider,
+    resolve_llm_credentials,
+)
+
 AgentMode = Literal["auto", "live", "fallback"]
-LlmProvider = Literal["gemini", "grok"]
 
 
 @dataclass
@@ -46,10 +52,7 @@ def _parse_env_file(path: Path) -> dict[str, str]:
 
 
 def _normalize_provider(value: str) -> LlmProvider:
-    normalized = value.strip().lower()
-    if normalized in {"grok", "xai"}:
-        return "grok"
-    return "gemini"
+    return normalize_provider(value)
 
 
 def live_llm_api_key(
@@ -58,11 +61,16 @@ def live_llm_api_key(
     gemini_api_key: str,
     xai_api_key: str,
 ) -> str:
-    return xai_api_key if llm_provider == "grok" else gemini_api_key
+    key, _, _ = resolve_llm_credentials(
+        llm_provider=llm_provider,
+        gemini_api_key=gemini_api_key,
+        xai_api_key=xai_api_key,
+    )
+    return key or ""
 
 
 def live_llm_api_key_name(llm_provider: LlmProvider) -> str:
-    return "XAI_API_KEY" if llm_provider == "grok" else "GEMINI_API_KEY"
+    return live_api_key_name(llm_provider)
 
 
 def load_backtest_env() -> BacktestEnv:

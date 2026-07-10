@@ -1,7 +1,7 @@
 import pandas as pd
 
 from backtest.config import PineParams
-from backtest.technical_replay import replay_technical_events
+from backtest.technical_replay import replay_technical_events, warmup_calendar_days
 
 
 def _sample_frame() -> pd.DataFrame:
@@ -41,3 +41,47 @@ def test_replay_respects_pine_threshold():
     strict_events = replay_technical_events("TEST", frame, pine=strict)
     loose_events = replay_technical_events("TEST", frame, pine=loose)
     assert len(loose_events) >= len(strict_events)
+
+
+def test_warmup_calendar_days_covers_indicator_lengths():
+    days = warmup_calendar_days(PineParams())
+    assert days >= 50
+
+
+def test_replay_with_sufficient_history_populates_atr_and_rel_vol():
+    import numpy as np
+
+    dates = pd.date_range("2024-01-02", periods=120, freq="B")
+    close = pd.Series(
+        100 + 10 * np.sin(np.linspace(0, 20, 120)),
+        index=dates,
+        dtype=float,
+    )
+    frame = pd.DataFrame(
+        {
+            "open": close - 0.5,
+            "high": close + 1.0,
+            "low": close - 1.0,
+            "close": close,
+            "volume": 1_000_000 + (close.abs() * 1000),
+        },
+        index=dates,
+    )
+    analysis_start = dates[40]
+    events = replay_technical_events("TEST", frame, pine=PineParams())
+    in_range = [
+        event
+        for event in events
+        if event.technical_input.bar_time.date() >= analysis_start.date()
+    ]
+    assert in_range, "expected events after indicator warmup window"
+    for event in in_range:
+        assert event.technical_input.atr is not None
+        assert event.technical_input.relative_volume > 0.0
+
+
+def test_short_history_can_leave_atr_unset():
+    frame = _sample_frame().iloc[:25]
+    events = replay_technical_events("TEST", frame, pine=PineParams())
+    assert events
+    assert any(event.technical_input.atr is None for event in events)

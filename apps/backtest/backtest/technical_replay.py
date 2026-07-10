@@ -16,6 +16,19 @@ class ReplayEvent:
     entry_price: float
 
 
+def warmup_calendar_days(pine: PineParams, *, buffer_bars: int = 5) -> int:
+    """Calendar days to fetch before the backtest window for indicator warmup."""
+    trading_bars = max(
+        pine.ema_slow_len,
+        pine.rsi_len,
+        pine.macd_slow + pine.macd_signal,
+        pine.rel_vol_len,
+        pine.atr_len,
+    ) + buffer_bars
+    # Trading weeks → calendar days, plus cushion for weekends/holidays.
+    return int(trading_bars * 7 / 5) + 14
+
+
 def _ema(series: pd.Series, length: int) -> pd.Series:
     return series.ewm(span=length, adjust=False).mean()
 
