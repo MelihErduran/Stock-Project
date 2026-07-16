@@ -182,4 +182,50 @@ export async function closePaperTrade(input: {
   });
 }
 
+// ---------------------------------------------------------------------------
+// SignalOS v3 — portfolio evaluator API
+
+import type {
+  V3PortfolioSummary,
+  V3RefreshAccepted,
+  V3SnapshotDetail,
+  V3SnapshotStatus,
+  V3SnapshotSummary,
+} from "@/types/v3";
+
+export async function fetchV3Portfolios(): Promise<V3PortfolioSummary[]> {
+  return apiFetch<V3PortfolioSummary[]>("/v3/portfolios");
+}
+
+export async function fetchV3LatestSnapshot(
+  portfolioId: string,
+): Promise<V3SnapshotDetail> {
+  return apiFetch<V3SnapshotDetail>(
+    `/v3/portfolios/${portfolioId}/snapshots/latest`,
+  );
+}
+
+export async function fetchV3Snapshots(
+  portfolioId: string,
+  limit = 30,
+): Promise<V3SnapshotSummary[]> {
+  return apiFetch<V3SnapshotSummary[]>(
+    `/v3/portfolios/${portfolioId}/snapshots?limit=${limit}`,
+  );
+}
+
+export async function refreshV3Portfolio(
+  portfolioId: string,
+): Promise<V3RefreshAccepted> {
+  return apiFetch<V3RefreshAccepted>(`/v3/portfolios/${portfolioId}/refresh`, {
+    method: "POST",
+  });
+}
+
+export async function fetchV3SnapshotStatus(
+  snapshotId: string,
+): Promise<V3SnapshotStatus> {
+  return apiFetch<V3SnapshotStatus>(`/v3/snapshots/${snapshotId}/status`);
+}
+
 export type { HealthResponse } from "@/types/signals";
