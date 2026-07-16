@@ -1,0 +1,912 @@
+[
+  {
+    "symbol": "AAPL",
+    "company_name": "Apple Inc",
+    "sector": "Technology",
+    "industry": "Consumer Electronics",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "ABBV",
+    "company_name": "AbbVie Inc",
+    "sector": "Health Care",
+    "industry": "Biotechnology",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "ABT",
+    "company_name": "Abbott Laboratories",
+    "sector": "Health Care",
+    "industry": "Health Care Equipment",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "ADI",
+    "company_name": "Analog Devices",
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "AGG",
+    "company_name": "iShares Core US Aggregate Bond",
+    "sector": "ETF",
+    "industry": "Bond ETF",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "AMAT",
+    "company_name": "Applied Materials",
+    "sector": "Technology",
+    "industry": "Semiconductor Equipment",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "AMD",
+    "company_name": "Advanced Micro Devices",
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "AMGN",
+    "company_name": "Amgen",
+    "sector": "Health Care",
+    "industry": "Biotechnology",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "AMZN",
+    "company_name": "Amazon.com Inc",
+    "sector": "Consumer Discretionary",
+    "industry": "Internet Retail",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "ANET",
+    "company_name": "Arista Networks",
+    "sector": "Technology",
+    "industry": "Communications Equipment",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "APH",
+    "company_name": "Amphenol",
+    "sector": "Technology",
+    "industry": "Electronic Components",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "APP",
+    "company_name": "AppLovin",
+    "sector": "Technology",
+    "industry": "Software",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "ARKK",
+    "company_name": "ARK Innovation ETF",
+    "sector": "ETF",
+    "industry": "Thematic ETF",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "AVGO",
+    "company_name": "Broadcom Inc",
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "AXP",
+    "company_name": "American Express",
+    "sector": "Financials",
+    "industry": "Consumer Finance",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "BA",
+    "company_name": "Boeing",
+    "sector": "Industrials",
+    "industry": "Aerospace & Defense",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "BAC",
+    "company_name": "Bank of America",
+    "sector": "Financials",
+    "industry": "Banks",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "BKNG",
+    "company_name": "Booking Holdings",
+    "sector": "Consumer Discretionary",
+    "industry": "Travel Services",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "BLK",
+    "company_name": "BlackRock",
+    "sector": "Financials",
+    "industry": "Asset Management",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "BND",
+    "company_name": "Vanguard Total Bond Market",
+    "sector": "ETF",
+    "industry": "Bond ETF",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "BRK-B",
+    "company_name": "Berkshire Hathaway",
+    "sector": "Financials",
+    "industry": "Insurance",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "BX",
+    "company_name": "Blackstone",
+    "sector": "Financials",
+    "industry": "Asset Management",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "C",
+    "company_name": "Citigroup",
+    "sector": "Financials",
+    "industry": "Banks",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "CAT",
+    "company_name": "Caterpillar Inc",
+    "sector": "Industrials",
+    "industry": "Construction Machinery",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "CB",
+    "company_name": "Chubb Ltd",
+    "sector": "Financials",
+    "industry": "Property & Casualty",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "COF",
+    "company_name": "Capital One",
+    "sector": "Financials",
+    "industry": "Consumer Finance",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "COP",
+    "company_name": "ConocoPhillips",
+    "sector": "Energy",
+    "industry": "Oil & Gas Exploration",
+    "macro_tag": "commodity"
+  },
+  {
+    "symbol": "COST",
+    "company_name": "Costco Wholesale",
+    "sector": "Consumer Staples",
+    "industry": "Hypermarkets",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "CRM",
+    "company_name": "Salesforce",
+    "sector": "Technology",
+    "industry": "Software",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "CRWD",
+    "company_name": "CrowdStrike",
+    "sector": "Technology",
+    "industry": "Cybersecurity",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "CSCO",
+    "company_name": "Cisco Systems",
+    "sector": "Technology",
+    "industry": "Communications Equipment",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "CVS",
+    "company_name": "CVS Health",
+    "sector": "Health Care",
+    "industry": "Health Care Services",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "CVX",
+    "company_name": "Chevron Corp",
+    "sector": "Energy",
+    "industry": "Integrated Oil",
+    "macro_tag": "commodity"
+  },
+  {
+    "symbol": "DE",
+    "company_name": "Deere & Co",
+    "sector": "Industrials",
+    "industry": "Agricultural Machinery",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "DELL",
+    "company_name": "Dell Technologies",
+    "sector": "Technology",
+    "industry": "Computer Hardware",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "DHR",
+    "company_name": "Danaher",
+    "sector": "Health Care",
+    "industry": "Life Sciences Tools",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "DIA",
+    "company_name": "SPDR Dow Jones Industrial",
+    "sector": "ETF",
+    "industry": "Blue Chip ETF",
+    "macro_tag": "other"
+  },
+  {
+    "symbol": "DIS",
+    "company_name": "Walt Disney",
+    "sector": "Communication Services",
+    "industry": "Entertainment",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "ETN",
+    "company_name": "Eaton",
+    "sector": "Industrials",
+    "industry": "Electrical Components",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "GE",
+    "company_name": "GE Aerospace",
+    "sector": "Industrials",
+    "industry": "Aerospace & Defense",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "GEV",
+    "company_name": "GE Vernova",
+    "sector": "Industrials",
+    "industry": "Heavy Electrical Equipment",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "GILD",
+    "company_name": "Gilead Sciences",
+    "sector": "Health Care",
+    "industry": "Biotechnology",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "GLD",
+    "company_name": "SPDR Gold Shares",
+    "sector": "ETF",
+    "industry": "Commodity ETF",
+    "macro_tag": "commodity"
+  },
+  {
+    "symbol": "GLW",
+    "company_name": "Corning",
+    "sector": "Technology",
+    "industry": "Electronic Components",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "GOOG",
+    "company_name": "Alphabet Inc Class C",
+    "sector": "Communication Services",
+    "industry": "Internet Content",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "GOOGL",
+    "company_name": "Alphabet Inc Class A",
+    "sector": "Communication Services",
+    "industry": "Internet Content",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "GS",
+    "company_name": "Goldman Sachs",
+    "sector": "Financials",
+    "industry": "Investment Banking",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "HD",
+    "company_name": "Home Depot",
+    "sector": "Consumer Discretionary",
+    "industry": "Home Improvement",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "HYG",
+    "company_name": "iShares iBoxx High Yield",
+    "sector": "ETF",
+    "industry": "High Yield Bond ETF",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "IBKR",
+    "company_name": "Interactive Brokers",
+    "sector": "Financials",
+    "industry": "Investment Banking",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "IBM",
+    "company_name": "IBM",
+    "sector": "Technology",
+    "industry": "IT Services",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "IEF",
+    "company_name": "iShares 7-10 Year Treasury",
+    "sector": "ETF",
+    "industry": "Treasury Bond ETF",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "IEMG",
+    "company_name": "iShares Core MSCI Emerging Markets",
+    "sector": "ETF",
+    "industry": "Emerging Markets ETF",
+    "macro_tag": "other"
+  },
+  {
+    "symbol": "INTC",
+    "company_name": "Intel Corp",
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "ISRG",
+    "company_name": "Intuitive Surgical",
+    "sector": "Health Care",
+    "industry": "Health Care Equipment",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "IVV",
+    "company_name": "iShares Core S&P 500",
+    "sector": "ETF",
+    "industry": "Broad Market ETF",
+    "macro_tag": "other"
+  },
+  {
+    "symbol": "IWM",
+    "company_name": "iShares Russell 2000",
+    "sector": "ETF",
+    "industry": "Small-Cap ETF",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "JNJ",
+    "company_name": "Johnson & Johnson",
+    "sector": "Health Care",
+    "industry": "Pharmaceuticals",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "JPM",
+    "company_name": "JPMorgan Chase",
+    "sector": "Financials",
+    "industry": "Banks",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "KLAC",
+    "company_name": "KLA Corp",
+    "sector": "Technology",
+    "industry": "Semiconductor Equipment",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "KO",
+    "company_name": "Coca-Cola Co",
+    "sector": "Consumer Staples",
+    "industry": "Soft Drinks",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "LIN",
+    "company_name": "Linde plc",
+    "sector": "Materials",
+    "industry": "Industrial Gases",
+    "macro_tag": "commodity"
+  },
+  {
+    "symbol": "LLY",
+    "company_name": "Eli Lilly",
+    "sector": "Health Care",
+    "industry": "Pharmaceuticals",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "LQD",
+    "company_name": "iShares iBoxx Investment Grade",
+    "sector": "ETF",
+    "industry": "Corporate Bond ETF",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "LRCX",
+    "company_name": "Lam Research",
+    "sector": "Technology",
+    "industry": "Semiconductor Equipment",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "MA",
+    "company_name": "Mastercard Inc",
+    "sector": "Financials",
+    "industry": "Consumer Finance",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "MCD",
+    "company_name": "McDonald's",
+    "sector": "Consumer Discretionary",
+    "industry": "Restaurants",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "META",
+    "company_name": "Meta Platforms Inc",
+    "sector": "Communication Services",
+    "industry": "Internet Content",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "MRK",
+    "company_name": "Merck & Co",
+    "sector": "Health Care",
+    "industry": "Pharmaceuticals",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "MRVL",
+    "company_name": "Marvell Technology",
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "MS",
+    "company_name": "Morgan Stanley",
+    "sector": "Financials",
+    "industry": "Investment Banking",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "MSFT",
+    "company_name": "Microsoft Corp",
+    "sector": "Technology",
+    "industry": "Software",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "MU",
+    "company_name": "Micron Technology",
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "NEE",
+    "company_name": "NextEra Energy",
+    "sector": "Utilities",
+    "industry": "Electric Utilities",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "NFLX",
+    "company_name": "Netflix Inc",
+    "sector": "Communication Services",
+    "industry": "Movies & Entertainment",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "NVDA",
+    "company_name": "NVIDIA Corp",
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "ORCL",
+    "company_name": "Oracle Corp",
+    "sector": "Technology",
+    "industry": "Software",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "PANW",
+    "company_name": "Palo Alto Networks",
+    "sector": "Technology",
+    "industry": "Cybersecurity",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "PEP",
+    "company_name": "PepsiCo",
+    "sector": "Consumer Staples",
+    "industry": "Soft Drinks",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "PFE",
+    "company_name": "Pfizer",
+    "sector": "Health Care",
+    "industry": "Pharmaceuticals",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "PG",
+    "company_name": "Procter & Gamble",
+    "sector": "Consumer Staples",
+    "industry": "Household Products",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "PGR",
+    "company_name": "Progressive",
+    "sector": "Financials",
+    "industry": "Property & Casualty",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "PLD",
+    "company_name": "Prologis",
+    "sector": "Real Estate",
+    "industry": "Industrial REITs",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "PLTR",
+    "company_name": "Palantir Technologies",
+    "sector": "Technology",
+    "industry": "Software",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "PM",
+    "company_name": "Philip Morris",
+    "sector": "Consumer Staples",
+    "industry": "Tobacco",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "QCOM",
+    "company_name": "Qualcomm",
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "QQQ",
+    "company_name": "Invesco QQQ Trust",
+    "sector": "ETF",
+    "industry": "Large-Cap Growth ETF",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "RTX",
+    "company_name": "RTX Corp",
+    "sector": "Industrials",
+    "industry": "Aerospace & Defense",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "SBUX",
+    "company_name": "Starbucks",
+    "sector": "Consumer Discretionary",
+    "industry": "Restaurants",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "SCHW",
+    "company_name": "Charles Schwab",
+    "sector": "Financials",
+    "industry": "Investment Banking",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "SLV",
+    "company_name": "iShares Silver Trust",
+    "sector": "ETF",
+    "industry": "Commodity ETF",
+    "macro_tag": "commodity"
+  },
+  {
+    "symbol": "SNDK",
+    "company_name": "Sandisk Corp",
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "SPGI",
+    "company_name": "S&P Global",
+    "sector": "Financials",
+    "industry": "Financial Data",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "SPY",
+    "company_name": "SPDR S&P 500 ETF",
+    "sector": "ETF",
+    "industry": "Broad Market ETF",
+    "macro_tag": "other"
+  },
+  {
+    "symbol": "STX",
+    "company_name": "Seagate Technology",
+    "sector": "Technology",
+    "industry": "Computer Storage",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "SYK",
+    "company_name": "Stryker",
+    "sector": "Health Care",
+    "industry": "Health Care Equipment",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "T",
+    "company_name": "AT&T",
+    "sector": "Communication Services",
+    "industry": "Telecom",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "TJX",
+    "company_name": "TJX Companies",
+    "sector": "Consumer Discretionary",
+    "industry": "Apparel Retail",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "TLT",
+    "company_name": "iShares 20+ Year Treasury",
+    "sector": "ETF",
+    "industry": "Treasury Bond ETF",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "TMO",
+    "company_name": "Thermo Fisher",
+    "sector": "Health Care",
+    "industry": "Life Sciences Tools",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "TMUS",
+    "company_name": "T-Mobile US",
+    "sector": "Communication Services",
+    "industry": "Wireless Telecom",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "TSLA",
+    "company_name": "Tesla Inc",
+    "sector": "Consumer Discretionary",
+    "industry": "Automobiles",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "TXN",
+    "company_name": "Texas Instruments",
+    "sector": "Technology",
+    "industry": "Semiconductors",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "UBER",
+    "company_name": "Uber Technologies",
+    "sector": "Industrials",
+    "industry": "Passenger Ground Transport",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "UNH",
+    "company_name": "UnitedHealth Group",
+    "sector": "Health Care",
+    "industry": "Managed Health Care",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "UNP",
+    "company_name": "Union Pacific",
+    "sector": "Industrials",
+    "industry": "Railroads",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "USO",
+    "company_name": "United States Oil Fund",
+    "sector": "ETF",
+    "industry": "Commodity ETF",
+    "macro_tag": "commodity"
+  },
+  {
+    "symbol": "V",
+    "company_name": "Visa Inc",
+    "sector": "Financials",
+    "industry": "Consumer Finance",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "VEA",
+    "company_name": "Vanguard FTSE Developed Markets",
+    "sector": "ETF",
+    "industry": "International Equity ETF",
+    "macro_tag": "other"
+  },
+  {
+    "symbol": "VOO",
+    "company_name": "Vanguard S&P 500",
+    "sector": "ETF",
+    "industry": "Broad Market ETF",
+    "macro_tag": "other"
+  },
+  {
+    "symbol": "VRT",
+    "company_name": "Vertiv Holdings",
+    "sector": "Industrials",
+    "industry": "Electrical Components",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "VRTX",
+    "company_name": "Vertex Pharmaceuticals",
+    "sector": "Health Care",
+    "industry": "Biotechnology",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "VTI",
+    "company_name": "Vanguard Total Stock Market",
+    "sector": "ETF",
+    "industry": "Broad Market ETF",
+    "macro_tag": "other"
+  },
+  {
+    "symbol": "VWO",
+    "company_name": "Vanguard FTSE Emerging Markets",
+    "sector": "ETF",
+    "industry": "Emerging Markets ETF",
+    "macro_tag": "other"
+  },
+  {
+    "symbol": "VZ",
+    "company_name": "Verizon",
+    "sector": "Communication Services",
+    "industry": "Telecom",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "WDC",
+    "company_name": "Western Digital",
+    "sector": "Technology",
+    "industry": "Computer Storage",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "WELL",
+    "company_name": "Welltower",
+    "sector": "Real Estate",
+    "industry": "Health Care REITs",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "WFC",
+    "company_name": "Wells Fargo",
+    "sector": "Financials",
+    "industry": "Banks",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "WMT",
+    "company_name": "Walmart Inc",
+    "sector": "Consumer Staples",
+    "industry": "Hypermarkets",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "XLB",
+    "company_name": "Materials Select Sector SPDR",
+    "sector": "ETF",
+    "industry": "Sector ETF",
+    "macro_tag": "commodity"
+  },
+  {
+    "symbol": "XLE",
+    "company_name": "Energy Select Sector SPDR",
+    "sector": "ETF",
+    "industry": "Sector ETF",
+    "macro_tag": "commodity"
+  },
+  {
+    "symbol": "XLF",
+    "company_name": "Financial Select Sector SPDR",
+    "sector": "ETF",
+    "industry": "Sector ETF",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "XLI",
+    "company_name": "Industrial Select Sector SPDR",
+    "sector": "ETF",
+    "industry": "Sector ETF",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "XLK",
+    "company_name": "Technology Select Sector SPDR",
+    "sector": "ETF",
+    "industry": "Sector ETF",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "XLP",
+    "company_name": "Consumer Staples Select Sector SPDR",
+    "sector": "ETF",
+    "industry": "Sector ETF",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "XLRE",
+    "company_name": "Real Estate Select Sector SPDR",
+    "sector": "ETF",
+    "industry": "Sector ETF",
+    "macro_tag": "fed_sensitive"
+  },
+  {
+    "symbol": "XLU",
+    "company_name": "Utilities Select Sector SPDR",
+    "sector": "ETF",
+    "industry": "Sector ETF",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "XLV",
+    "company_name": "Health Care Select Sector SPDR",
+    "sector": "ETF",
+    "industry": "Sector ETF",
+    "macro_tag": "defensive"
+  },
+  {
+    "symbol": "XLY",
+    "company_name": "Consumer Discretionary Select Sector SPDR",
+    "sector": "ETF",
+    "industry": "Sector ETF",
+    "macro_tag": "cyclical"
+  },
+  {
+    "symbol": "XOM",
+    "company_name": "Exxon Mobil",
+    "sector": "Energy",
+    "industry": "Integrated Oil",
+    "macro_tag": "commodity"
+  }
+]

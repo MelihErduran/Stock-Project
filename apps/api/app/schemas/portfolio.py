@@ -205,3 +205,12 @@ class UniverseSymbolItem(BaseModel):
 
 class UniverseSymbolsResponse(BaseModel):
     items: list[UniverseSymbolItem]
+
+
+class SectorMetadataResponse(BaseModel):
+    symbol: str
+    company_name: str | None = None
+    sector: str
+    industry: str | None = None
+    macro_tag: str
+    source: str

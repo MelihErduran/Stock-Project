@@ -306,6 +306,10 @@ def test_process_evaluation_job_persists_three_horizon_biases():
             "app.services.portfolio_evaluator.resolve_llm_credentials",
             return_value=(None, "gemini-3.5-flash", "gemini"),
         ),
+        patch(
+            "app.services.portfolio_evaluator.apply_snapshot_metrics",
+            return_value={},
+        ),
     ):
         result = process_evaluation_job(db, job.id)
 
@@ -377,6 +381,10 @@ def test_process_evaluation_job_marks_partial_on_position_failure():
         patch(
             "app.services.portfolio_evaluator.resolve_llm_credentials",
             return_value=(None, "gemini-3.5-flash", "gemini"),
+        ),
+        patch(
+            "app.services.portfolio_evaluator.apply_snapshot_metrics",
+            return_value={},
         ),
     ):
         process_evaluation_job(db, job.id)

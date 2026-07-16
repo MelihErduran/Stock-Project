@@ -8,6 +8,7 @@ from app.models.portfolio import Portfolio
 from app.models.portfolio_snapshot import PortfolioSnapshot
 from app.models.position import Position
 from app.models.position_evaluation import PositionEvaluation
+from app.models.sector_metadata import SectorMetadata
 from app.models.signal_run import SignalRun
 from app.models.technical_signal import TechnicalSignal
 from app.models.user import User
@@ -24,6 +25,7 @@ __all__ = [
     "PortfolioSnapshot",
     "Position",
     "PositionEvaluation",
+    "SectorMetadata",
     "SignalRun",
     "TechnicalSignal",
     "User",

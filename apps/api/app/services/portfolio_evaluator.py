@@ -31,6 +31,8 @@ from app.services.portfolio_cache import (
     load_cached_multi_horizon,
     save_cached_multi_horizon,
 )
+from app.services.portfolio_metrics import apply_snapshot_metrics
+
 logger = logging.getLogger(__name__)
 
 ET = ZoneInfo("America/New_York")
@@ -410,22 +412,35 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
 
     snapshot.positions_done = done + failed
     snapshot.evaluated_at = datetime.now(timezone.utc)
-    snapshot.phase = "done"
-    if failed == 0:
-        snapshot.status = "done"
-        snapshot.error = None
-    elif done == 0 and snapshot.positions_total > 0:
-        snapshot.status = "failed"
-        snapshot.error = "all position evaluations failed"
-    elif failed > 0:
-        snapshot.status = "partial"
-        snapshot.error = f"{failed} position evaluation(s) failed"
-    else:
-        snapshot.status = "done"
 
+    metrics_error: str | None = None
+    if done > 0 or snapshot.positions_total == 0:
+        try:
+            apply_snapshot_metrics(
+                db, snapshot=snapshot, positions_by_id=positions_by_id
+            )
+        except Exception as exc:
+            logger.exception("portfolio metrics failed for snapshot %s", snapshot.id)
+            metrics_error = f"metrics failed: {exc}"
+
+    snapshot.phase = "done"
     if snapshot.positions_total == 0:
         snapshot.status = "done"
         snapshot.error = None
+    elif done == 0:
+        snapshot.status = "failed"
+        snapshot.error = "all position evaluations failed"
+    elif failed == 0 and metrics_error is None:
+        snapshot.status = "done"
+        snapshot.error = None
+    else:
+        snapshot.status = "partial"
+        parts: list[str] = []
+        if failed > 0:
+            parts.append(f"{failed} position evaluation(s) failed")
+        if metrics_error:
+            parts.append(metrics_error)
+        snapshot.error = "; ".join(parts)
 
     job.status = "done" if snapshot.status in {"done", "partial"} else "failed"
     job.error = snapshot.error

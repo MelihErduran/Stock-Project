@@ -1,9 +1,16 @@
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import PlainTextResponse
+from sqlalchemy.orm import Session
 
+from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.models.user import User
-from app.schemas.portfolio import UniverseSymbolItem, UniverseSymbolsResponse
+from app.schemas.portfolio import (
+    SectorMetadataResponse,
+    UniverseSymbolItem,
+    UniverseSymbolsResponse,
+)
+from app.services.sector_metadata import get_sector_info
 from app.services.universe import search_symbols
 
 router = APIRouter(prefix="/v3/universe", tags=["v3-universe"])
@@ -27,6 +34,24 @@ def get_universe_symbols(
         for item in search_symbols(q, limit=limit)
     ]
     return UniverseSymbolsResponse(items=items)
+
+
+@router.get("/sector", response_model=SectorMetadataResponse)
+def get_universe_sector(
+    symbol: str = Query(min_length=1, max_length=16),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SectorMetadataResponse:
+    _ = user
+    info = get_sector_info(db, symbol)
+    return SectorMetadataResponse(
+        symbol=info.symbol,
+        company_name=info.company_name,
+        sector=info.sector,
+        industry=info.industry,
+        macro_tag=info.macro_tag,
+        source=info.source,
+    )
 
 
 @router.get("/portfolio-template.csv", response_class=PlainTextResponse)
