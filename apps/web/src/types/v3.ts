@@ -23,6 +23,21 @@ export type V3Position = {
   updated_at: string;
 };
 
+export type V3AgentSource = {
+  title: string;
+  url?: string | null;
+  published_at?: string | null;
+};
+
+export type V3FusionJson = {
+  signal_label?: string;
+  confidence?: number;
+  explanation?: string;
+  positive_factors?: string[];
+  negative_factors?: string[];
+  [key: string]: unknown;
+};
+
 export type V3PositionEvaluation = {
   id: string;
   position_id: string;
@@ -47,7 +62,88 @@ export type V3PositionEvaluation = {
   new_risk_flags: string[] | null;
   card_summary: string | null;
   what_to_watch: string[] | null;
-  risk_json: { risk_flags?: string[]; risk_factors?: string[] } | null;
+  technical_json: Record<string, unknown> | null;
+  news_json: {
+    summary?: string;
+    positive_factors?: string[];
+    negative_factors?: string[];
+    sources?: V3AgentSource[];
+    [key: string]: unknown;
+  } | null;
+  macro_json: {
+    regime_label?: string;
+    summary?: string;
+    upcoming_events?: Array<{ name?: string; date?: string; event_type?: string }>;
+    [key: string]: unknown;
+  } | null;
+  fundamentals_json: {
+    quality_label?: string;
+    score?: number;
+    earnings_date?: string | null;
+    summary?: string;
+    [key: string]: unknown;
+  } | null;
+  risk_json: {
+    risk_flags?: string[];
+    risk_factors?: string[];
+    risk_note?: string;
+    no_trade_flag?: boolean;
+    [key: string]: unknown;
+  } | null;
+  fusion_1d_json: V3FusionJson | null;
+  fusion_5d_json: V3FusionJson | null;
+  fusion_20d_json: V3FusionJson | null;
+};
+
+export type V3PositionDetail = {
+  position_id: string;
+  portfolio_id: string;
+  portfolio_name: string;
+  symbol: string;
+  shares: string;
+  cost_basis_per_share: string;
+  acquired_date: string | null;
+  latest_evaluation: V3PositionEvaluation | null;
+};
+
+export type V3PositionHistoryPoint = {
+  snapshot_id: string;
+  snapshot_date: string;
+  revision: number;
+  evaluated_at: string;
+  status: string;
+  bias_1d: string | null;
+  bias_5d: string | null;
+  bias_20d: string | null;
+  attention_score: number | null;
+  current_price: string | null;
+  day_change_pct: string | null;
+  card_summary: string | null;
+  bias_change_5d: string | null;
+};
+
+export type V3PositionHistory = {
+  position_id: string;
+  symbol: string;
+  items: V3PositionHistoryPoint[];
+};
+
+export type V3PortfolioDetail = {
+  id: string;
+  name: string;
+  timezone: string;
+  weight_preset: string;
+  email_digest_enabled: boolean;
+  email_digest_hour: number;
+  positions: V3Position[];
+  created_at: string;
+  updated_at: string;
+};
+
+export type V3BulkPositionsResponse = {
+  accepted: V3Position[];
+  rejected: Array<{ row: number; symbol: string | null; reason: string }>;
+  warnings: string[];
 };
 
 export type V3MetricsPositionRow = {

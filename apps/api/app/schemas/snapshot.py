@@ -82,6 +82,17 @@ class PositionHistoryResponse(BaseModel):
     items: list[PositionHistoryPoint]
 
 
+class PositionDetailResponse(BaseModel):
+    position_id: UUID
+    portfolio_id: UUID
+    portfolio_name: str
+    symbol: str
+    shares: Decimal
+    cost_basis_per_share: Decimal
+    acquired_date: date | None
+    latest_evaluation: PositionEvaluationResponse | None = None
+
+
 class SnapshotSummaryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

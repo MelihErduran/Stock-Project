@@ -12,6 +12,8 @@ from app.models.position import Position
 from app.models.position_evaluation import PositionEvaluation
 from app.models.user import User
 from app.schemas.snapshot import (
+    PositionDetailResponse,
+    PositionEvaluationResponse,
     PositionHistoryPoint,
     PositionHistoryResponse,
     RefreshAcceptedResponse,
@@ -200,6 +202,58 @@ def get_snapshot_status(
         error=snapshot.error,
         revision=snapshot.revision,
         snapshot_date=snapshot.snapshot_date,
+    )
+
+
+@router.get(
+    "/v3/positions/{position_id}",
+    response_model=PositionDetailResponse,
+)
+def get_position_detail(
+    position_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PositionDetailResponse:
+    row = db.execute(
+        select(Position, Portfolio)
+        .join(Portfolio, Position.portfolio_id == Portfolio.id)
+        .where(Position.id == position_id, Portfolio.user_id == user.id)
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    position, portfolio = row
+
+    evaluation = db.scalar(
+        select(PositionEvaluation)
+        .join(
+            PortfolioSnapshot,
+            PositionEvaluation.portfolio_snapshot_id == PortfolioSnapshot.id,
+        )
+        .where(
+            PositionEvaluation.position_id == position_id,
+            PositionEvaluation.status == "done",
+            PortfolioSnapshot.status.in_(("done", "partial")),
+        )
+        .order_by(
+            PortfolioSnapshot.snapshot_date.desc(),
+            PortfolioSnapshot.revision.desc(),
+        )
+        .limit(1)
+    )
+
+    return PositionDetailResponse(
+        position_id=position.id,
+        portfolio_id=portfolio.id,
+        portfolio_name=portfolio.name,
+        symbol=position.symbol,
+        shares=position.shares,
+        cost_basis_per_share=position.cost_basis_per_share,
+        acquired_date=position.acquired_date,
+        latest_evaluation=(
+            PositionEvaluationResponse.model_validate(evaluation)
+            if evaluation is not None
+            else None
+        ),
     )
 
 

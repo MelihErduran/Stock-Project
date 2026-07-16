@@ -141,3 +141,64 @@ def test_position_history_foreign_returns_404():
         assert response.status_code == 404
     finally:
         app.dependency_overrides.clear()
+
+
+def test_position_detail_endpoint():
+    user = _user()
+    portfolio_id = uuid.uuid4()
+    position_id = uuid.uuid4()
+    position = Position(
+        id=position_id,
+        portfolio_id=portfolio_id,
+        symbol="NVDA",
+        shares=Decimal("5"),
+        cost_basis_per_share=Decimal("400"),
+        acquired_date=None,
+        created_at=datetime(2026, 7, 16, 12, 0, tzinfo=timezone.utc),
+        updated_at=datetime(2026, 7, 16, 12, 0, tzinfo=timezone.utc),
+    )
+    from app.models.portfolio import Portfolio
+
+    portfolio = Portfolio(
+        id=portfolio_id,
+        user_id=user.id,
+        name="Demo",
+        timezone="America/Los_Angeles",
+        weight_preset="balanced",
+        email_digest_enabled=False,
+        email_digest_hour=8,
+        created_at=datetime(2026, 7, 16, 12, 0, tzinfo=timezone.utc),
+        updated_at=datetime(2026, 7, 16, 12, 0, tzinfo=timezone.utc),
+    )
+    evaluation = PositionEvaluation(
+        id=uuid.uuid4(),
+        portfolio_snapshot_id=uuid.uuid4(),
+        position_id=position_id,
+        symbol="NVDA",
+        evaluated_at=datetime(2026, 7, 16, 16, 0, tzinfo=timezone.utc),
+        status="done",
+        bias_5d="bullish",
+        attention_score=3,
+        card_summary="Quiet day.",
+    )
+
+    db = MagicMock()
+    db.execute.return_value.first.return_value = (position, portfolio)
+    db.scalar.return_value = evaluation
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = lambda: user
+    client = TestClient(app)
+    try:
+        response = client.get(f"/v3/positions/{position_id}")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["symbol"] == "NVDA"
+        assert data["portfolio_name"] == "Demo"
+        assert data["latest_evaluation"]["bias_5d"] == "bullish"
+        assert data["latest_evaluation"]["card_summary"] == "Quiet day."
+    finally:
+        app.dependency_overrides.clear()

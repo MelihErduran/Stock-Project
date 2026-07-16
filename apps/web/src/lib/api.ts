@@ -186,7 +186,12 @@ export async function closePaperTrade(input: {
 // SignalOS v3 — portfolio evaluator API
 
 import type {
+  V3BulkPositionsResponse,
+  V3PortfolioDetail,
   V3PortfolioSummary,
+  V3Position,
+  V3PositionDetail,
+  V3PositionHistory,
   V3RefreshAccepted,
   V3SnapshotDetail,
   V3SnapshotStatus,
@@ -195,6 +200,120 @@ import type {
 
 export async function fetchV3Portfolios(): Promise<V3PortfolioSummary[]> {
   return apiFetch<V3PortfolioSummary[]>("/v3/portfolios");
+}
+
+export async function fetchV3Portfolio(
+  portfolioId: string,
+): Promise<V3PortfolioDetail> {
+  return apiFetch<V3PortfolioDetail>(`/v3/portfolios/${portfolioId}`);
+}
+
+export async function updateV3Portfolio(
+  portfolioId: string,
+  input: {
+    name: string;
+    timezone: string;
+    weight_preset: string;
+    email_digest_enabled: boolean;
+    email_digest_hour: number;
+  },
+): Promise<V3PortfolioDetail> {
+  return apiFetch<V3PortfolioDetail>(`/v3/portfolios/${portfolioId}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function createV3Position(
+  portfolioId: string,
+  input: {
+    symbol: string;
+    shares: string | number;
+    cost_basis_per_share: string | number;
+    acquired_date?: string | null;
+  },
+): Promise<V3Position> {
+  return apiFetch<V3Position>(`/v3/portfolios/${portfolioId}/positions`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateV3Position(
+  portfolioId: string,
+  positionId: string,
+  input: {
+    symbol: string;
+    shares: string | number;
+    cost_basis_per_share: string | number;
+    acquired_date?: string | null;
+  },
+): Promise<V3Position> {
+  return apiFetch<V3Position>(
+    `/v3/portfolios/${portfolioId}/positions/${positionId}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export async function deleteV3Position(
+  portfolioId: string,
+  positionId: string,
+): Promise<void> {
+  await apiFetch<void>(
+    `/v3/portfolios/${portfolioId}/positions/${positionId}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function bulkUpsertV3Positions(
+  portfolioId: string,
+  input: {
+    mode: "merge" | "replace";
+    positions: Array<{
+      symbol: string;
+      shares: string | number;
+      cost_basis_per_share: string | number;
+      acquired_date?: string | null;
+    }>;
+  },
+): Promise<V3BulkPositionsResponse> {
+  return apiFetch<V3BulkPositionsResponse>(
+    `/v3/portfolios/${portfolioId}/positions/bulk`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export async function bulkUploadV3Csv(
+  portfolioId: string,
+  file: File,
+  mode: "merge" | "replace" = "merge",
+): Promise<V3BulkPositionsResponse> {
+  const headers = await buildHeaders();
+  headers.delete("Content-Type");
+  const form = new FormData();
+  form.append("file", file);
+  form.append("mode", mode);
+  const response = await fetch(
+    `${API_URL}/v3/portfolios/${portfolioId}/positions/bulk`,
+    {
+      method: "POST",
+      credentials: "include",
+      cache: "no-store",
+      headers,
+      body: form,
+    },
+  );
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(body || `Request failed with status ${response.status}`);
+  }
+  return response.json();
 }
 
 export async function fetchV3LatestSnapshot(
@@ -214,6 +333,15 @@ export async function fetchV3Snapshots(
   );
 }
 
+export async function fetchV3Snapshot(
+  portfolioId: string,
+  snapshotId: string,
+): Promise<V3SnapshotDetail> {
+  return apiFetch<V3SnapshotDetail>(
+    `/v3/portfolios/${portfolioId}/snapshots/${snapshotId}`,
+  );
+}
+
 export async function refreshV3Portfolio(
   portfolioId: string,
 ): Promise<V3RefreshAccepted> {
@@ -226,6 +354,21 @@ export async function fetchV3SnapshotStatus(
   snapshotId: string,
 ): Promise<V3SnapshotStatus> {
   return apiFetch<V3SnapshotStatus>(`/v3/snapshots/${snapshotId}/status`);
+}
+
+export async function fetchV3PositionDetail(
+  positionId: string,
+): Promise<V3PositionDetail> {
+  return apiFetch<V3PositionDetail>(`/v3/positions/${positionId}`);
+}
+
+export async function fetchV3PositionHistory(
+  positionId: string,
+  days = 30,
+): Promise<V3PositionHistory> {
+  return apiFetch<V3PositionHistory>(
+    `/v3/positions/${positionId}/history?days=${days}`,
+  );
 }
 
 export type { HealthResponse } from "@/types/signals";

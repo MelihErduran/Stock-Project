@@ -229,6 +229,22 @@ export function V3Dashboard({ portfolios }: Props) {
               </option>
             ))}
           </select>
+          {portfolioId ? (
+            <div className="flex gap-3 text-xs">
+              <Link
+                href={`/v3/portfolios/${portfolioId}/settings`}
+                className="text-zinc-500 underline"
+              >
+                Settings
+              </Link>
+              <Link
+                href={`/v3/portfolios/${portfolioId}/history`}
+                className="text-zinc-500 underline"
+              >
+                History
+              </Link>
+            </div>
+          ) : null}
         </div>
 
         {refreshing && progress ? (
