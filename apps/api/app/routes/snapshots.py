@@ -8,8 +8,12 @@ from app.db import SessionLocal, get_db
 from app.dependencies.auth import get_current_user
 from app.models.portfolio import Portfolio
 from app.models.portfolio_snapshot import PortfolioSnapshot
+from app.models.position import Position
+from app.models.position_evaluation import PositionEvaluation
 from app.models.user import User
 from app.schemas.snapshot import (
+    PositionHistoryPoint,
+    PositionHistoryResponse,
     RefreshAcceptedResponse,
     SnapshotDetailResponse,
     SnapshotStatusResponse,
@@ -181,4 +185,75 @@ def get_snapshot_status(
         error=snapshot.error,
         revision=snapshot.revision,
         snapshot_date=snapshot.snapshot_date,
+    )
+
+
+@router.get(
+    "/v3/positions/{position_id}/history",
+    response_model=PositionHistoryResponse,
+)
+def get_position_history(
+    position_id: UUID,
+    days: int = Query(default=30, ge=1, le=365),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> PositionHistoryResponse:
+    position = db.scalar(
+        select(Position)
+        .join(Portfolio, Position.portfolio_id == Portfolio.id)
+        .where(Position.id == position_id, Portfolio.user_id == user.id)
+    )
+    if position is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    rows = db.execute(
+        select(PositionEvaluation, PortfolioSnapshot)
+        .join(
+            PortfolioSnapshot,
+            PositionEvaluation.portfolio_snapshot_id == PortfolioSnapshot.id,
+        )
+        .where(
+            PositionEvaluation.position_id == position_id,
+            PositionEvaluation.status == "done",
+            PortfolioSnapshot.status.in_(("done", "partial")),
+        )
+        .order_by(
+            PortfolioSnapshot.snapshot_date.desc(),
+            PortfolioSnapshot.revision.desc(),
+        )
+        .limit(days * 3)
+    ).all()
+
+    # Keep the latest revision per snapshot_date, then cap to `days` dates.
+    seen_dates: set = set()
+    items: list[PositionHistoryPoint] = []
+    for evaluation, snapshot in rows:
+        if snapshot.snapshot_date in seen_dates:
+            continue
+        seen_dates.add(snapshot.snapshot_date)
+        items.append(
+            PositionHistoryPoint(
+                snapshot_id=snapshot.id,
+                snapshot_date=snapshot.snapshot_date,
+                revision=snapshot.revision,
+                evaluated_at=evaluation.evaluated_at,
+                status=evaluation.status,
+                bias_1d=evaluation.bias_1d,
+                bias_5d=evaluation.bias_5d,
+                bias_20d=evaluation.bias_20d,
+                attention_score=evaluation.attention_score,
+                current_price=evaluation.current_price,
+                day_change_pct=evaluation.day_change_pct,
+                card_summary=evaluation.card_summary,
+                bias_change_5d=evaluation.bias_change_5d,
+            )
+        )
+        if len(items) >= days:
+            break
+
+    items.reverse()
+    return PositionHistoryResponse(
+        position_id=position.id,
+        symbol=position.symbol,
+        items=items,
     )

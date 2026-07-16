@@ -169,6 +169,7 @@ def _latest_bar(symbol: str = "AAPL") -> LatestDailyBar:
         current_price=190.25,
         previous_close=188.0,
         day_change_pct=1.1968,
+        realized_vol_30d=0.012,
     )
 
 
@@ -298,6 +299,10 @@ def test_process_evaluation_job_persists_three_horizon_biases():
             return_value=_pipeline_result(),
         ) as run_pipeline,
         patch(
+            "app.services.portfolio_evaluator.find_prior_position_evaluation",
+            return_value=None,
+        ),
+        patch(
             "app.services.portfolio_evaluator.resolve_llm_credentials",
             return_value=(None, "gemini-3.5-flash", "gemini"),
         ),
@@ -319,6 +324,8 @@ def test_process_evaluation_job_persists_three_horizon_biases():
     assert evaluation.fusion_1d_json is not None
     assert evaluation.fusion_5d_json is not None
     assert evaluation.fusion_20d_json is not None
+    assert evaluation.attention_score == 0
+    assert evaluation.card_summary == "Initial evaluation; no prior day to compare."
     assert job.status == "done"
     run_pipeline.assert_called_once()
     save_cache.assert_called_once()

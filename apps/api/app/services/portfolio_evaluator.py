@@ -21,12 +21,16 @@ from app.models.portfolio import Portfolio
 from app.models.portfolio_snapshot import PortfolioSnapshot
 from app.models.position import Position
 from app.models.position_evaluation import PositionEvaluation
+from app.services.attention import (
+    collect_risk_flags,
+    compute_day_over_day,
+    top_drivers_from_agent_json,
+)
 from app.services.daily_bar import fetch_latest_daily_bar
 from app.services.portfolio_cache import (
     load_cached_multi_horizon,
     save_cached_multi_horizon,
 )
-
 logger = logging.getLogger(__name__)
 
 ET = ZoneInfo("America/New_York")
@@ -139,7 +143,127 @@ def _apply_multi_horizon(evaluation: PositionEvaluation, *, result) -> None:
     evaluation.fusion_1d_json = result.fusion_1d.model_dump(mode="json")
     evaluation.fusion_5d_json = result.fusion_5d.model_dump(mode="json")
     evaluation.fusion_20d_json = result.fusion_20d.model_dump(mode="json")
-    evaluation.card_summary = result.fusion_5d.explanation
+
+
+def find_prior_position_evaluation(
+    db: Session,
+    *,
+    portfolio_id: uuid.UUID,
+    position_id: uuid.UUID,
+    before_date: date,
+) -> PositionEvaluation | None:
+    """Latest completed evaluation for this position on a prior snapshot date."""
+    prior_date = db.scalar(
+        select(PortfolioSnapshot.snapshot_date)
+        .where(
+            PortfolioSnapshot.portfolio_id == portfolio_id,
+            PortfolioSnapshot.snapshot_date < before_date,
+            PortfolioSnapshot.status.in_(("done", "partial")),
+        )
+        .order_by(PortfolioSnapshot.snapshot_date.desc())
+        .limit(1)
+    )
+    if prior_date is None:
+        return None
+
+    return db.scalar(
+        select(PositionEvaluation)
+        .join(
+            PortfolioSnapshot,
+            PositionEvaluation.portfolio_snapshot_id == PortfolioSnapshot.id,
+        )
+        .where(
+            PortfolioSnapshot.portfolio_id == portfolio_id,
+            PortfolioSnapshot.snapshot_date == prior_date,
+            PortfolioSnapshot.status.in_(("done", "partial")),
+            PositionEvaluation.position_id == position_id,
+            PositionEvaluation.status == "done",
+        )
+        .order_by(PortfolioSnapshot.revision.desc())
+        .limit(1)
+    )
+
+
+def _apply_day_over_day(
+    db: Session,
+    *,
+    evaluation: PositionEvaluation,
+    position: Position,
+    snapshot: PortfolioSnapshot,
+    day_change_pct: float | None,
+    realized_vol_30d: float | None,
+) -> None:
+    prior = find_prior_position_evaluation(
+        db,
+        portfolio_id=snapshot.portfolio_id,
+        position_id=position.id,
+        before_date=snapshot.snapshot_date,
+    )
+    current_biases = {
+        "1d": evaluation.bias_1d,
+        "5d": evaluation.bias_5d,
+        "20d": evaluation.bias_20d,
+    }
+    current_flags = collect_risk_flags(
+        risk_json=evaluation.risk_json,
+        bias_1d=evaluation.bias_1d,
+        bias_5d=evaluation.bias_5d,
+        bias_20d=evaluation.bias_20d,
+    )
+    current_drivers = top_drivers_from_agent_json(
+        technical_json=evaluation.technical_json,
+        news_json=evaluation.news_json,
+        macro_json=evaluation.macro_json,
+        fundamentals_json=evaluation.fundamentals_json,
+        risk_json=evaluation.risk_json,
+    )
+    previous_biases = None
+    previous_flags = None
+    previous_drivers = None
+    if prior is not None:
+        previous_biases = {
+            "1d": prior.bias_1d,
+            "5d": prior.bias_5d,
+            "20d": prior.bias_20d,
+        }
+        previous_flags = collect_risk_flags(
+            risk_json=prior.risk_json,
+            bias_1d=prior.bias_1d,
+            bias_5d=prior.bias_5d,
+            bias_20d=prior.bias_20d,
+        )
+        previous_drivers = top_drivers_from_agent_json(
+            technical_json=prior.technical_json,
+            news_json=prior.news_json,
+            macro_json=prior.macro_json,
+            fundamentals_json=prior.fundamentals_json,
+            risk_json=prior.risk_json,
+        )
+
+    delta = compute_day_over_day(
+        current_biases=current_biases,
+        previous_biases=previous_biases,
+        current_risk_flags=current_flags,
+        previous_risk_flags=previous_flags,
+        current_drivers=current_drivers,
+        previous_drivers=previous_drivers,
+        day_change_pct=day_change_pct,
+        realized_vol_30d=realized_vol_30d,
+        fusion_5d_json=evaluation.fusion_5d_json,
+        fallback_explanation=(
+            evaluation.fusion_5d_json.get("explanation")
+            if evaluation.fusion_5d_json
+            else None
+        ),
+    )
+    evaluation.bias_change_1d = delta.bias_change_1d
+    evaluation.bias_change_5d = delta.bias_change_5d
+    evaluation.bias_change_20d = delta.bias_change_20d
+    evaluation.driver_change = delta.driver_change
+    evaluation.new_risk_flags = delta.new_risk_flags
+    evaluation.attention_score = delta.attention_score
+    evaluation.card_summary = delta.card_summary
+    evaluation.what_to_watch = delta.what_to_watch
 
 
 def _evaluate_one_position(
@@ -206,6 +330,14 @@ def _evaluate_one_position(
             current_price=price,
         )
         _apply_multi_horizon(evaluation, result=result)
+        _apply_day_over_day(
+            db,
+            evaluation=evaluation,
+            position=position,
+            snapshot=snapshot,
+            day_change_pct=latest.day_change_pct,
+            realized_vol_30d=latest.realized_vol_30d,
+        )
         evaluation.status = "done"
         evaluation.error = None
     except Exception as exc:

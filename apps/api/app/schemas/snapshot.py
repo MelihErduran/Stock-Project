@@ -43,7 +43,13 @@ class PositionEvaluationResponse(BaseModel):
     bias_20d: str | None
     confidence_20d: Decimal | None
     attention_score: int | None
+    bias_change_1d: str | None = None
+    bias_change_5d: str | None = None
+    bias_change_20d: str | None = None
+    driver_change: str | None = None
+    new_risk_flags: list[str] | None = None
     card_summary: str | None
+    what_to_watch: list[str] | None = None
     technical_json: dict | None = None
     news_json: dict | None = None
     macro_json: dict | None = None
@@ -52,6 +58,28 @@ class PositionEvaluationResponse(BaseModel):
     fusion_1d_json: dict | None = None
     fusion_5d_json: dict | None = None
     fusion_20d_json: dict | None = None
+
+
+class PositionHistoryPoint(BaseModel):
+    snapshot_id: UUID
+    snapshot_date: date
+    revision: int
+    evaluated_at: datetime
+    status: str
+    bias_1d: str | None
+    bias_5d: str | None
+    bias_20d: str | None
+    attention_score: int | None
+    current_price: Decimal | None
+    day_change_pct: Decimal | None
+    card_summary: str | None
+    bias_change_5d: str | None = None
+
+
+class PositionHistoryResponse(BaseModel):
+    position_id: UUID
+    symbol: str
+    items: list[PositionHistoryPoint]
 
 
 class SnapshotSummaryResponse(BaseModel):

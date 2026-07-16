@@ -22,6 +22,7 @@ class LatestDailyBar:
     current_price: float
     previous_close: float | None
     day_change_pct: float | None
+    realized_vol_30d: float | None = None
 
 
 def warmup_calendar_days(pine: PineParams, *, buffer_bars: int = 5) -> int:
@@ -166,6 +167,14 @@ def build_latest_daily_bar(
         if previous_close != 0:
             day_change_pct = ((current_price - previous_close) / previous_close) * 100.0
 
+    realized_vol_30d: float | None = None
+    returns = indicators["close"].pct_change().dropna()
+    window = returns.tail(30)
+    if len(window) >= 5:
+        std = float(window.std())
+        if pd.notna(std):
+            realized_vol_30d = std
+
     return LatestDailyBar(
         technical_input=TechnicalSignalInput(
             symbol=symbol.upper(),
@@ -183,6 +192,7 @@ def build_latest_daily_bar(
         current_price=current_price,
         previous_close=previous_close,
         day_change_pct=day_change_pct,
+        realized_vol_30d=realized_vol_30d,
     )
 
 
