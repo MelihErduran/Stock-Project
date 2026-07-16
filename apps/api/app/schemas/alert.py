@@ -14,7 +14,7 @@ class AlertResponse(BaseModel):
     channel: str
     recipient: str
     subject: str
-    status: Literal["pending", "sent", "failed", "skipped"]
+    status: Literal["pending", "sent", "failed", "skipped"] | str
     error_message: str | None
     sent_at: datetime | None
     created_at: datetime

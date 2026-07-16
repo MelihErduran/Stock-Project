@@ -215,16 +215,22 @@ def test_refresh_returns_202_and_enqueues_job():
         if isinstance(obj, EvaluationJob):
             obj.created_at = now
 
-    db.scalar.side_effect = [portfolio, 0]
+    db.scalar.side_effect = [portfolio, None, 0]
     db.add.side_effect = add
     db.flush.side_effect = flush
     db.refresh.side_effect = refresh
 
     client = _client_for(user, db)
     try:
-        with patch(
-            "app.routes.snapshots.process_evaluation_job",
-            return_value=None,
+        with (
+            patch(
+                "app.routes.snapshots.process_evaluation_job",
+                return_value=None,
+            ),
+            patch(
+                "app.routes.snapshots.consume_manual_refresh",
+                return_value=None,
+            ),
         ):
             response = client.post(f"/v3/portfolios/{portfolio.id}/refresh")
         assert response.status_code == 202
@@ -454,7 +460,8 @@ def test_enqueue_increments_revision():
     user = _user()
     portfolio = _portfolio(user)
     db = MagicMock()
-    db.scalar.return_value = 2
+    # idempotency miss, then max revision = 2
+    db.scalar.side_effect = [None, 2]
 
     def add(obj):
         if isinstance(obj, (PortfolioSnapshot, EvaluationJob, PositionEvaluation)):

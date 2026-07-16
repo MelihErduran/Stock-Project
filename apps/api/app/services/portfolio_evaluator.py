@@ -65,15 +65,52 @@ def enqueue_portfolio_refresh(
     *,
     portfolio: Portfolio,
     trigger: str = "manual_refresh",
+    priority: int | None = None,
+    idempotency_key: str | None = None,
+    snapshot_date: date | None = None,
+    plan: str | None = None,
 ) -> tuple[PortfolioSnapshot, EvaluationJob]:
-    snapshot_date = et_today()
+    """Create a snapshot + queued job. Nightly uses a stable idempotency key."""
+    day = snapshot_date or et_today()
+
+    if idempotency_key is None:
+        if trigger == "nightly":
+            idempotency_key = f"nightly:{portfolio.id}:{day.isoformat()}"
+        else:
+            idempotency_key = (
+                f"{trigger}:{portfolio.id}:{day.isoformat()}:"
+                f"{uuid.uuid4().hex[:8]}"
+            )
+
+    existing = db.scalar(
+        select(EvaluationJob).where(
+            EvaluationJob.idempotency_key == idempotency_key
+        )
+    )
+    if isinstance(existing, EvaluationJob):
+        snapshot = db.get(PortfolioSnapshot, existing.snapshot_id)
+        if snapshot is None:
+            raise RuntimeError(
+                f"evaluation job {existing.id} missing snapshot {existing.snapshot_id}"
+            )
+        return snapshot, existing
+
+    if priority is None:
+        from app.services.entitlements import job_priority
+
+        priority = job_priority(
+            plan=plan,
+            email_digest_enabled=bool(portfolio.email_digest_enabled),
+            trigger=trigger,
+        )
+
     revision = next_snapshot_revision(
-        db, portfolio_id=portfolio.id, snapshot_date=snapshot_date
+        db, portfolio_id=portfolio.id, snapshot_date=day
     )
     positions = list(portfolio.positions)
     snapshot = PortfolioSnapshot(
         portfolio_id=portfolio.id,
-        snapshot_date=snapshot_date,
+        snapshot_date=day,
         revision=revision,
         evaluated_at=datetime.now(timezone.utc),
         status="running",
@@ -100,8 +137,8 @@ def enqueue_portfolio_refresh(
         snapshot_id=snapshot.id,
         trigger=trigger,
         status="queued",
-        idempotency_key=f"{trigger}:{portfolio.id}:{snapshot_date}:r{revision}:{uuid.uuid4().hex[:8]}",
-        priority=100,
+        idempotency_key=idempotency_key,
+        priority=priority,
     )
     db.add(job)
     db.commit()
@@ -544,4 +581,16 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
     job.finished_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(snapshot)
+
+    if snapshot.status == "failed":
+        try:
+            from app.services.evaluation_worker import maybe_alert_consecutive_failures
+
+            maybe_alert_consecutive_failures(db, portfolio_id=snapshot.portfolio_id)
+        except Exception:
+            logger.exception(
+                "failed to record consecutive-failure alert for %s",
+                snapshot.portfolio_id,
+            )
+
     return snapshot

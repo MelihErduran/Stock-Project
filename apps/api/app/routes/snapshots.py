@@ -23,6 +23,7 @@ from app.services.portfolio_evaluator import (
     enqueue_portfolio_refresh,
     process_evaluation_job,
 )
+from app.services.refresh_quota import QuotaExceeded, consume_manual_refresh
 
 router = APIRouter(tags=["v3-snapshots"])
 
@@ -87,9 +88,23 @@ def refresh_portfolio(
     portfolio = _get_owned_portfolio(
         db, portfolio_id=portfolio_id, user_id=user.id, with_positions=True
     )
+    try:
+        consume_manual_refresh(db, user_id=user.id, plan=user.plan)
+    except QuotaExceeded as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "message": str(exc),
+                "used": exc.status.used,
+                "limit": exc.status.limit,
+                "quota_date": exc.status.quota_date.isoformat(),
+            },
+        ) from exc
+
     snapshot, job = enqueue_portfolio_refresh(
-        db, portfolio=portfolio, trigger="manual_refresh"
+        db, portfolio=portfolio, trigger="manual_refresh", plan=user.plan
     )
+    # Prefer immediate processing; durable worker recovers if this task never runs.
     background_tasks.add_task(_run_evaluation_job, job.id)
     return RefreshAcceptedResponse(
         snapshot_id=snapshot.id,

@@ -24,9 +24,54 @@ from app.schemas.portfolio import (
 )
 from app.services.bulk_positions import apply_bulk_positions, bulk_inputs_to_parsed
 from app.services.csv_positions import parse_positions_csv
+from app.services.entitlements import get_entitlements
 
 
 router = APIRouter(prefix="/v3/portfolios", tags=["v3-portfolios"])
+
+
+def _ensure_portfolio_capacity(db: Session, user: User) -> None:
+    ents = get_entitlements(user.plan)
+    count = db.scalar(
+        select(func.count()).select_from(Portfolio).where(Portfolio.user_id == user.id)
+    )
+    if int(count or 0) >= ents.max_portfolios:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Plan '{ents.plan}' allows {ents.max_portfolios} portfolio(s); "
+                "upgrade to add more."
+            ),
+        )
+
+
+def _ensure_position_capacity(
+    db: Session, *, portfolio_id: UUID, user: User, adding: int = 1
+) -> None:
+    ents = get_entitlements(user.plan)
+    count = db.scalar(
+        select(func.count())
+        .select_from(Position)
+        .where(Position.portfolio_id == portfolio_id)
+    )
+    if int(count or 0) + adding > ents.max_positions_per_portfolio:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Plan '{ents.plan}' allows "
+                f"{ents.max_positions_per_portfolio} positions per portfolio."
+            ),
+        )
+
+
+def _gate_digest(user: User, enabled: bool) -> bool:
+    ents = get_entitlements(user.plan)
+    if enabled and not ents.email_digest_allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email digest requires Personal or Investor plan.",
+        )
+    return enabled
 
 
 def _get_owned_portfolio(
@@ -117,12 +162,14 @@ def create_portfolio(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PortfolioDetailResponse:
+    _ensure_portfolio_capacity(db, user)
+    digest = _gate_digest(user, payload.email_digest_enabled)
     portfolio = Portfolio(
         user_id=user.id,
         name=payload.name,
         timezone=payload.timezone,
         weight_preset=payload.weight_preset,
-        email_digest_enabled=payload.email_digest_enabled,
+        email_digest_enabled=digest,
         email_digest_hour=payload.email_digest_hour,
     )
     db.add(portfolio)
@@ -180,7 +227,7 @@ def update_portfolio(
     portfolio.name = payload.name
     portfolio.timezone = payload.timezone
     portfolio.weight_preset = payload.weight_preset
-    portfolio.email_digest_enabled = payload.email_digest_enabled
+    portfolio.email_digest_enabled = _gate_digest(user, payload.email_digest_enabled)
     portfolio.email_digest_hour = payload.email_digest_hour
     try:
         db.commit()
@@ -218,7 +265,18 @@ def create_position(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Position:
-    _get_owned_portfolio(db, portfolio_id=portfolio_id, user_id=user.id)
+    portfolio = _get_owned_portfolio(
+        db, portfolio_id=portfolio_id, user_id=user.id, with_positions=True
+    )
+    ents = get_entitlements(user.plan)
+    if len(portfolio.positions) + 1 > ents.max_positions_per_portfolio:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Plan '{ents.plan}' allows "
+                f"{ents.max_positions_per_portfolio} positions per portfolio."
+            ),
+        )
     position = Position(
         portfolio_id=portfolio_id,
         symbol=payload.symbol,
@@ -294,6 +352,28 @@ async def bulk_upsert_positions(
         payload = BulkPositionsRequest.model_validate(body)
         parsed = bulk_inputs_to_parsed(payload.positions)
         bulk_mode = payload.mode
+
+    ents = get_entitlements(user.plan)
+    incoming_symbols = {row.symbol for row in parsed.accepted if row.symbol}
+    if bulk_mode == "replace":
+        projected = len(incoming_symbols)
+    else:
+        existing = {
+            s
+            for s in db.scalars(
+                select(Position.symbol).where(Position.portfolio_id == portfolio_id)
+            ).all()
+        }
+        projected = len(existing | incoming_symbols)
+    if projected > ents.max_positions_per_portfolio:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"Plan '{ents.plan}' allows "
+                f"{ents.max_positions_per_portfolio} positions per portfolio "
+                f"(would be {projected})."
+            ),
+        )
 
     return apply_bulk_positions(
         db,
