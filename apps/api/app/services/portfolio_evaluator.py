@@ -6,8 +6,12 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from agents import run_signal_pipeline
 from agents.llm_config import live_api_key_name, normalize_provider, resolve_llm_credentials
+from agents.pipeline import (
+    MULTI_HORIZON_PROMPT_VERSION,
+    run_multi_horizon_pipeline,
+)
+from agents.v3_labels import to_v3_bias
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -18,6 +22,10 @@ from app.models.portfolio_snapshot import PortfolioSnapshot
 from app.models.position import Position
 from app.models.position_evaluation import PositionEvaluation
 from app.services.daily_bar import fetch_latest_daily_bar
+from app.services.portfolio_cache import (
+    load_cached_multi_horizon,
+    save_cached_multi_horizon,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -116,11 +124,31 @@ def _unrealized_pnl_pct(
     return ((current_price - cost_basis) / cost_basis) * Decimal("100")
 
 
+def _apply_multi_horizon(evaluation: PositionEvaluation, *, result) -> None:
+    evaluation.bias_1d = to_v3_bias(result.fusion_1d, risk=result.risk)
+    evaluation.confidence_1d = Decimal(str(round(result.fusion_1d.confidence, 3)))
+    evaluation.bias_5d = to_v3_bias(result.fusion_5d, risk=result.risk)
+    evaluation.confidence_5d = Decimal(str(round(result.fusion_5d.confidence, 3)))
+    evaluation.bias_20d = to_v3_bias(result.fusion_20d, risk=result.risk)
+    evaluation.confidence_20d = Decimal(str(round(result.fusion_20d.confidence, 3)))
+    evaluation.technical_json = result.technical.model_dump(mode="json")
+    evaluation.news_json = result.news.model_dump(mode="json")
+    evaluation.macro_json = result.macro.model_dump(mode="json")
+    evaluation.fundamentals_json = result.fundamentals.model_dump(mode="json")
+    evaluation.risk_json = result.risk.model_dump(mode="json")
+    evaluation.fusion_1d_json = result.fusion_1d.model_dump(mode="json")
+    evaluation.fusion_5d_json = result.fusion_5d.model_dump(mode="json")
+    evaluation.fusion_20d_json = result.fusion_20d.model_dump(mode="json")
+    evaluation.card_summary = result.fusion_5d.explanation
+
+
 def _evaluate_one_position(
     db: Session,
     *,
     evaluation: PositionEvaluation,
     position: Position,
+    snapshot: PortfolioSnapshot,
+    mode: str,
     api_key: str | None,
     model: str,
     llm_provider: str,
@@ -131,16 +159,40 @@ def _evaluate_one_position(
 
     try:
         latest = fetch_latest_daily_bar(position.symbol)
-        result = run_signal_pipeline(
-            latest.technical_input,
-            finnhub_api_key=settings.finnhub_api_key.strip(),
-            news_lookback_days=settings.news_lookback_days,
-            macro_lookahead_days=settings.macro_lookahead_days,
-            earnings_risk_hours=settings.earnings_risk_hours,
-            api_key=api_key,
+        evaluation_date = snapshot.snapshot_date
+        cached = load_cached_multi_horizon(
+            symbol=position.symbol,
+            evaluation_date=evaluation_date,
+            mode=mode,
+            provider=llm_provider,
+            prompt_version=MULTI_HORIZON_PROMPT_VERSION,
             model=model,
-            llm_provider=llm_provider,
         )
+        if cached is not None:
+            result = cached
+            snapshot.cache_hits += 1
+        else:
+            result = run_multi_horizon_pipeline(
+                latest.technical_input,
+                finnhub_api_key=settings.finnhub_api_key.strip(),
+                news_lookback_days=settings.news_lookback_days,
+                macro_lookahead_days=settings.macro_lookahead_days,
+                earnings_risk_hours=settings.earnings_risk_hours,
+                api_key=api_key,
+                model=model,
+                llm_provider=llm_provider,
+            )
+            save_cached_multi_horizon(
+                symbol=position.symbol,
+                evaluation_date=evaluation_date,
+                mode=mode,
+                provider=llm_provider,
+                result=result,
+                prompt_version=MULTI_HORIZON_PROMPT_VERSION,
+                model=model,
+            )
+            snapshot.cache_misses += 1
+
         price = Decimal(str(round(latest.current_price, 4)))
         evaluation.current_price = price
         evaluation.day_change_pct = (
@@ -153,16 +205,7 @@ def _evaluate_one_position(
             cost_basis=position.cost_basis_per_share,
             current_price=price,
         )
-        # Day 3: single-horizon fusion stored in the 5d slot.
-        evaluation.bias_5d = result.fusion.signal_label
-        evaluation.confidence_5d = Decimal(str(round(result.fusion.confidence, 3)))
-        evaluation.technical_json = result.technical.model_dump(mode="json")
-        evaluation.news_json = result.news.model_dump(mode="json")
-        evaluation.macro_json = result.macro.model_dump(mode="json")
-        evaluation.fundamentals_json = result.fundamentals.model_dump(mode="json")
-        evaluation.risk_json = result.risk.model_dump(mode="json")
-        evaluation.fusion_5d_json = result.fusion.model_dump(mode="json")
-        evaluation.card_summary = result.fusion.explanation
+        _apply_multi_horizon(evaluation, result=result)
         evaluation.status = "done"
         evaluation.error = None
     except Exception as exc:
@@ -220,6 +263,8 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
                 db,
                 evaluation=evaluation,
                 position=position,
+                snapshot=snapshot,
+                mode=mode,
                 api_key=api_key,
                 model=model,
                 llm_provider=llm_provider,
@@ -246,7 +291,6 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
     else:
         snapshot.status = "done"
 
-    # Empty portfolio: still a successful snapshot.
     if snapshot.positions_total == 0:
         snapshot.status = "done"
         snapshot.error = None

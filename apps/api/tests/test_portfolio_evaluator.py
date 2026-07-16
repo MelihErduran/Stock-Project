@@ -8,7 +8,7 @@ from agents.fusion_result import FusionResult
 from agents.fundamentals_output import FundamentalsAgentOutput, FundamentalsMetrics
 from agents.macro_output import MacroAgentOutput
 from agents.news_output import NewsAgentOutput
-from agents.pipeline import PipelineResult
+from agents.pipeline import MultiHorizonPipelineResult
 from agents.risk_output import RiskAgentOutput
 from agents.technical_input import TechnicalSignalInput
 from fastapi.testclient import TestClient
@@ -69,7 +69,7 @@ def _portfolio(user: User) -> Portfolio:
     return portfolio
 
 
-def _pipeline_result(symbol: str = "AAPL") -> PipelineResult:
+def _pipeline_result(symbol: str = "AAPL") -> MultiHorizonPipelineResult:
     technical_input = TechnicalSignalInput(
         symbol=symbol,
         timeframe="1D",
@@ -125,23 +125,40 @@ def _pipeline_result(symbol: str = "AAPL") -> PipelineResult:
         risk_penalty=0,
         risk_note="Clear",
     )
-    fusion = FusionResult(
+    fusion_1d = FusionResult(
+        final_score=60,
+        signal_label="cautious_bullish",
+        confidence=0.70,
+        explanation="Near-term constructive.",
+        risk_level="medium",
+        invalidation_condition="Break below support",
+    )
+    fusion_5d = FusionResult(
         final_score=55,
         signal_label="cautious_bullish",
         confidence=0.74,
         explanation="Constructive bias on balance.",
         risk_level="medium",
         invalidation_condition="Break below support",
-        recommended_mode="paper_trade_only",
     )
-    return PipelineResult(
+    fusion_20d = FusionResult(
+        final_score=40,
+        signal_label="cautious_bullish",
+        confidence=0.66,
+        explanation="Longer-term constructive.",
+        risk_level="medium",
+        invalidation_condition="Break below support",
+    )
+    return MultiHorizonPipelineResult(
         technical_input=technical_input,
         technical=technical,
         news=news,
         macro=macro,
         fundamentals=fundamentals,
         risk=risk,
-        fusion=fusion,
+        fusion_1d=fusion_1d,
+        fusion_5d=fusion_5d,
+        fusion_20d=fusion_20d,
     )
 
 
@@ -223,7 +240,7 @@ def test_refresh_returns_202_and_enqueues_job():
         _clear()
 
 
-def test_process_evaluation_job_persists_single_horizon_bias():
+def test_process_evaluation_job_persists_three_horizon_biases():
     user = _user()
     portfolio = _portfolio(user)
     position = portfolio.positions[0]
@@ -237,6 +254,8 @@ def test_process_evaluation_job_persists_single_horizon_bias():
         phase="fetching_prices",
         positions_total=1,
         positions_done=0,
+        cache_hits=0,
+        cache_misses=0,
     )
     evaluation = PositionEvaluation(
         id=uuid.uuid4(),
@@ -268,9 +287,16 @@ def test_process_evaluation_job_persists_single_horizon_bias():
             return_value=_latest_bar(),
         ),
         patch(
-            "app.services.portfolio_evaluator.run_signal_pipeline",
-            return_value=_pipeline_result(),
+            "app.services.portfolio_evaluator.load_cached_multi_horizon",
+            return_value=None,
         ),
+        patch(
+            "app.services.portfolio_evaluator.save_cached_multi_horizon",
+        ) as save_cache,
+        patch(
+            "app.services.portfolio_evaluator.run_multi_horizon_pipeline",
+            return_value=_pipeline_result(),
+        ) as run_pipeline,
         patch(
             "app.services.portfolio_evaluator.resolve_llm_credentials",
             return_value=(None, "gemini-3.5-flash", "gemini"),
@@ -282,12 +308,20 @@ def test_process_evaluation_job_persists_single_horizon_bias():
     assert snapshot.status == "done"
     assert snapshot.phase == "done"
     assert snapshot.positions_done == 1
+    assert snapshot.cache_misses == 1
+    assert snapshot.cache_hits == 0
     assert evaluation.status == "done"
-    assert evaluation.bias_5d == "cautious_bullish"
+    assert evaluation.bias_1d == "bullish"
+    assert evaluation.bias_5d == "bullish"
+    assert evaluation.bias_20d == "bullish"
     assert evaluation.confidence_5d == Decimal("0.740")
     assert evaluation.current_price == Decimal("190.2500")
+    assert evaluation.fusion_1d_json is not None
     assert evaluation.fusion_5d_json is not None
+    assert evaluation.fusion_20d_json is not None
     assert job.status == "done"
+    run_pipeline.assert_called_once()
+    save_cache.assert_called_once()
 
 
 def test_process_evaluation_job_marks_partial_on_position_failure():

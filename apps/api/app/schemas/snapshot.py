@@ -49,7 +49,9 @@ class PositionEvaluationResponse(BaseModel):
     macro_json: dict | None = None
     fundamentals_json: dict | None = None
     risk_json: dict | None = None
+    fusion_1d_json: dict | None = None
     fusion_5d_json: dict | None = None
+    fusion_20d_json: dict | None = None
 
 
 class SnapshotSummaryResponse(BaseModel):
