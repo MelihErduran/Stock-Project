@@ -11,6 +11,10 @@ from agents.pipeline import (
     MULTI_HORIZON_PROMPT_VERSION,
     run_multi_horizon_pipeline,
 )
+from agents.portfolio_agent import (
+    PORTFOLIO_AGENT_PROMPT_VERSION,
+    run_portfolio_agent,
+)
 from agents.v3_labels import to_v3_bias
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -29,7 +33,9 @@ from app.services.attention import (
 from app.services.daily_bar import fetch_latest_daily_bar
 from app.services.portfolio_cache import (
     load_cached_multi_horizon,
+    load_cached_portfolio_agent,
     save_cached_multi_horizon,
+    save_cached_portfolio_agent,
 )
 from app.services.portfolio_metrics import apply_snapshot_metrics
 
@@ -348,6 +354,65 @@ def _evaluate_one_position(
         evaluation.error = str(exc)
 
 
+def _bias_summary_for_cache(evaluations: list[PositionEvaluation]) -> list[dict]:
+    rows: list[dict] = []
+    for evaluation in evaluations:
+        if evaluation.status != "done":
+            continue
+        rows.append(
+            {
+                "symbol": evaluation.symbol,
+                "bias_1d": evaluation.bias_1d,
+                "bias_5d": evaluation.bias_5d,
+                "bias_20d": evaluation.bias_20d,
+                "attention_score": evaluation.attention_score,
+            }
+        )
+    rows.sort(key=lambda r: r["symbol"] or "")
+    return rows
+
+
+def run_portfolio_agent_for_snapshot(
+    snapshot: PortfolioSnapshot,
+    *,
+    api_key: str | None,
+    model: str,
+    llm_provider: str,
+) -> dict:
+    """Run (or load cached) Portfolio Agent and return JSON-serializable output."""
+    metrics = snapshot.metrics_json or {}
+    bias_summary = _bias_summary_for_cache(list(snapshot.position_evaluations))
+    cached = load_cached_portfolio_agent(
+        metrics=metrics,
+        bias_summary=bias_summary,
+        prompt_version=PORTFOLIO_AGENT_PROMPT_VERSION,
+        provider=llm_provider,
+        model=model or "",
+    )
+    if cached is not None:
+        snapshot.cache_hits += 1
+        return cached
+
+    result = run_portfolio_agent(
+        metrics=metrics,
+        evaluations=list(snapshot.position_evaluations),
+        api_key=api_key,
+        model=model,
+        llm_provider=llm_provider,
+    )
+    output = result.model_dump(mode="json")
+    save_cached_portfolio_agent(
+        metrics=metrics,
+        bias_summary=bias_summary,
+        prompt_version=PORTFOLIO_AGENT_PROMPT_VERSION,
+        provider=llm_provider,
+        output=output,
+        model=model or "",
+    )
+    snapshot.cache_misses += 1
+    return output
+
+
 def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot | None:
     job = db.get(EvaluationJob, job_id)
     if job is None:
@@ -423,6 +488,36 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
             logger.exception("portfolio metrics failed for snapshot %s", snapshot.id)
             metrics_error = f"metrics failed: {exc}"
 
+    agent_error: str | None = None
+    if metrics_error is None and (done > 0 or snapshot.positions_total == 0):
+        snapshot.phase = "portfolio_agent"
+        db.commit()
+        try:
+            snapshot.portfolio_agent_json = run_portfolio_agent_for_snapshot(
+                snapshot,
+                api_key=api_key,
+                model=model,
+                llm_provider=llm_provider,
+            )
+        except Exception as exc:
+            logger.exception("portfolio agent failed for snapshot %s", snapshot.id)
+            try:
+                from agents.portfolio_agent import (
+                    build_portfolio_agent_input,
+                    fallback_portfolio_agent,
+                )
+
+                payload = build_portfolio_agent_input(
+                    metrics=snapshot.metrics_json or {},
+                    evaluations=list(snapshot.position_evaluations),
+                )
+                snapshot.portfolio_agent_json = fallback_portfolio_agent(
+                    payload
+                ).model_dump(mode="json")
+            except Exception:
+                logger.exception("portfolio agent fallback also failed")
+                agent_error = f"portfolio agent failed: {exc}"
+
     snapshot.phase = "done"
     if snapshot.positions_total == 0:
         snapshot.status = "done"
@@ -430,7 +525,7 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
     elif done == 0:
         snapshot.status = "failed"
         snapshot.error = "all position evaluations failed"
-    elif failed == 0 and metrics_error is None:
+    elif failed == 0 and metrics_error is None and agent_error is None:
         snapshot.status = "done"
         snapshot.error = None
     else:
@@ -440,6 +535,8 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
             parts.append(f"{failed} position evaluation(s) failed")
         if metrics_error:
             parts.append(metrics_error)
+        if agent_error:
+            parts.append(agent_error)
         snapshot.error = "; ".join(parts)
 
     job.status = "done" if snapshot.status in {"done", "partial"} else "failed"

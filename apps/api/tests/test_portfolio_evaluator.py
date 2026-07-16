@@ -310,6 +310,25 @@ def test_process_evaluation_job_persists_three_horizon_biases():
             "app.services.portfolio_evaluator.apply_snapshot_metrics",
             return_value={},
         ),
+        patch(
+            "app.services.portfolio_evaluator.run_portfolio_agent_for_snapshot",
+            return_value={
+                "agent_name": "portfolio_agent",
+                "headline": "Steady.",
+                "verdict": "steady",
+                "confidence": 0.7,
+                "sections": {
+                    "concentration_note": "ok",
+                    "sector_note": "ok",
+                    "macro_note": "ok",
+                    "earnings_cluster_note": "ok",
+                    "cross_position_themes": [],
+                },
+                "risk_flags": [],
+                "sources": [],
+                "compliance_note": "Research only.",
+            },
+        ),
     ):
         result = process_evaluation_job(db, job.id)
 
@@ -385,6 +404,10 @@ def test_process_evaluation_job_marks_partial_on_position_failure():
         patch(
             "app.services.portfolio_evaluator.apply_snapshot_metrics",
             return_value={},
+        ),
+        patch(
+            "app.services.portfolio_evaluator.run_portfolio_agent_for_snapshot",
+            return_value={"agent_name": "portfolio_agent", "verdict": "steady"},
         ),
     ):
         process_evaluation_job(db, job.id)

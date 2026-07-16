@@ -126,3 +126,69 @@ def save_cached_multi_horizon(
     )
     path = portfolio_cache_dir(root) / f"{key}.json"
     path.write_text(json.dumps(_serialize(result), indent=2), encoding="utf-8")
+
+
+def portfolio_agent_cache_key(
+    *,
+    metrics: dict,
+    bias_summary: list[dict],
+    prompt_version: str,
+    provider: str,
+    model: str = "",
+) -> str:
+    payload = json.dumps(
+        {
+            "metrics": metrics,
+            "bias_summary": bias_summary,
+            "prompt_version": prompt_version,
+            "provider": provider,
+            "model": model,
+        },
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def load_cached_portfolio_agent(
+    *,
+    metrics: dict,
+    bias_summary: list[dict],
+    prompt_version: str,
+    provider: str,
+    model: str = "",
+    root: Path | None = None,
+) -> dict | None:
+    key = portfolio_agent_cache_key(
+        metrics=metrics,
+        bias_summary=bias_summary,
+        prompt_version=prompt_version,
+        provider=provider,
+        model=model,
+    )
+    path = portfolio_cache_dir(root) / f"pa_{key}.json"
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else None
+
+
+def save_cached_portfolio_agent(
+    *,
+    metrics: dict,
+    bias_summary: list[dict],
+    prompt_version: str,
+    provider: str,
+    output: dict,
+    model: str = "",
+    root: Path | None = None,
+) -> None:
+    key = portfolio_agent_cache_key(
+        metrics=metrics,
+        bias_summary=bias_summary,
+        prompt_version=prompt_version,
+        provider=provider,
+        model=model,
+    )
+    path = portfolio_cache_dir(root) / f"pa_{key}.json"
+    path.write_text(json.dumps(output, indent=2, default=str), encoding="utf-8")
