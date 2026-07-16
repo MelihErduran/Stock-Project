@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -11,6 +11,8 @@ from app.models.portfolio import Portfolio
 from app.models.position import Position
 from app.models.user import User
 from app.schemas.portfolio import (
+    BulkPositionsRequest,
+    BulkPositionsResponse,
     PortfolioCreate,
     PortfolioDetailResponse,
     PortfolioSummaryResponse,
@@ -20,6 +22,9 @@ from app.schemas.portfolio import (
     PositionResponse,
     PositionUpdate,
 )
+from app.services.bulk_positions import apply_bulk_positions, bulk_inputs_to_parsed
+from app.services.csv_positions import parse_positions_csv
+
 
 router = APIRouter(prefix="/v3/portfolios", tags=["v3-portfolios"])
 
@@ -234,6 +239,68 @@ def create_position(
         raise
     db.refresh(position)
     return position
+
+
+@router.post(
+    "/{portfolio_id}/positions/bulk",
+    response_model=BulkPositionsResponse,
+)
+async def bulk_upsert_positions(
+    portfolio_id: UUID,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BulkPositionsResponse:
+    _get_owned_portfolio(db, portfolio_id=portfolio_id, user_id=user.id)
+
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        upload = form.get("file")
+        if upload is None or not hasattr(upload, "read"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="CSV file is required",
+            )
+        raw_bytes = await upload.read()
+        try:
+            raw = raw_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="CSV must be UTF-8 encoded",
+            ) from exc
+        try:
+            parsed = parse_positions_csv(raw)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            ) from exc
+        bulk_mode = str(form.get("mode") or "merge").strip().lower()
+        if bulk_mode not in {"merge", "replace"}:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="mode must be merge or replace",
+            )
+    else:
+        try:
+            body = await request.json()
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Provide a JSON body or a CSV file",
+            ) from exc
+        payload = BulkPositionsRequest.model_validate(body)
+        parsed = bulk_inputs_to_parsed(payload.positions)
+        bulk_mode = payload.mode
+
+    return apply_bulk_positions(
+        db,
+        portfolio_id=portfolio_id,
+        mode=bulk_mode,
+        parsed=parsed,
+    )
 
 
 @router.get(

@@ -7,8 +7,10 @@ from app.routes.health import router as health_router
 from app.routes.paper_trades import router as paper_trades_router
 from app.routes.portfolios import router as portfolios_router
 from app.routes.signals import router as signals_router
+from app.routes.universe import router as universe_router
 from app.routes.watchlist import router as watchlist_router
 from app.routes.webhooks import router as webhooks_router
+
 
 app = FastAPI(title="SignalOS API", version="0.1.0")
 
@@ -28,3 +30,4 @@ app.include_router(paper_trades_router)
 app.include_router(webhooks_router)
 app.include_router(admin_router)
 app.include_router(portfolios_router)
+app.include_router(universe_router)

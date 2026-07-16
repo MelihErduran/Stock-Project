@@ -28,5 +28,8 @@ build-backend = "setuptools.build_meta"
 where = ["."]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["data/*.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

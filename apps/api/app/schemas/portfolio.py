@@ -1,16 +1,17 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.portfolio import WEIGHT_PRESETS
-from app.services.auth import validate_symbol
+from app.services.universe import require_known_symbol
 
 NonNegativeDecimal = Annotated[Decimal, Field(ge=0)]
 PositiveDecimal = Annotated[Decimal, Field(gt=0)]
+BulkMode = Literal["merge", "replace"]
 
 
 def _validate_timezone(value: str) -> str:
@@ -94,7 +95,7 @@ class PositionCreate(BaseModel):
     @classmethod
     def check_symbol(cls, value: str) -> str:
         try:
-            return validate_symbol(value)
+            return require_known_symbol(value)
         except ValueError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -115,7 +116,7 @@ class PositionUpdate(BaseModel):
     @classmethod
     def check_symbol(cls, value: str) -> str:
         try:
-            return validate_symbol(value)
+            return require_known_symbol(value)
         except ValueError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -169,3 +170,38 @@ class PortfolioDetailResponse(BaseModel):
 
 class PositionListResponse(BaseModel):
     items: list[PositionResponse]
+
+
+class BulkPositionInput(BaseModel):
+    """Loose row input for bulk JSON so invalid rows become rejected entries."""
+
+    symbol: str = ""
+    shares: str | float | int | Decimal | None = None
+    cost_basis_per_share: str | float | int | Decimal | None = None
+    acquired_date: str | date | None = None
+
+
+class BulkPositionsRequest(BaseModel):
+    mode: BulkMode = "merge"
+    positions: list[BulkPositionInput] = Field(default_factory=list)
+
+
+class BulkRejectedRow(BaseModel):
+    row: int
+    symbol: str | None = None
+    reason: str
+
+
+class BulkPositionsResponse(BaseModel):
+    accepted: list[PositionResponse]
+    rejected: list[BulkRejectedRow]
+    warnings: list[str] = Field(default_factory=list)
+
+
+class UniverseSymbolItem(BaseModel):
+    symbol: str
+    company_name: str
+
+
+class UniverseSymbolsResponse(BaseModel):
+    items: list[UniverseSymbolItem]
