@@ -85,3 +85,22 @@ def test_short_history_can_leave_atr_unset():
     events = replay_technical_events("TEST", frame, pine=PineParams())
     assert events
     assert any(event.technical_input.atr is None for event in events)
+
+
+def test_build_latest_daily_bar_from_completed_history():
+    from backtest.technical_replay import build_latest_daily_bar
+
+    latest = build_latest_daily_bar("TEST", _sample_frame(), pine=PineParams())
+    assert latest.technical_input.symbol == "TEST"
+    assert latest.technical_input.source == "yfinance"
+    assert latest.current_price > 0
+    assert latest.previous_close is not None
+    assert latest.day_change_pct is not None
+
+
+def test_build_latest_daily_bar_rejects_empty_frame():
+    from backtest.technical_replay import build_latest_daily_bar
+    import pytest
+
+    with pytest.raises(ValueError, match="no price data"):
+        build_latest_daily_bar("TEST", pd.DataFrame())

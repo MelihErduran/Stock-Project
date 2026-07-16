@@ -66,3 +66,8 @@ class Portfolio(Base):
         cascade="all, delete-orphan",
         order_by="Position.symbol",
     )
+    snapshots = relationship(
+        "PortfolioSnapshot",
+        back_populates="portfolio",
+        cascade="all, delete-orphan",
+    )

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import timezone
 
 import pandas as pd
 
@@ -14,6 +14,14 @@ from backtest.config import PineParams
 class ReplayEvent:
     technical_input: TechnicalSignalInput
     entry_price: float
+
+
+@dataclass
+class LatestDailyBar:
+    technical_input: TechnicalSignalInput
+    current_price: float
+    previous_close: float | None
+    day_change_pct: float | None
 
 
 def warmup_calendar_days(pine: PineParams, *, buffer_bars: int = 5) -> int:
@@ -64,16 +72,7 @@ def _crossunder(a: pd.Series, b: pd.Series) -> pd.Series:
     return (a.shift(1) >= b.shift(1)) & (a < b)
 
 
-def replay_technical_events(
-    symbol: str,
-    frame: pd.DataFrame,
-    *,
-    pine: PineParams,
-    timeframe: str = "1D",
-) -> list[ReplayEvent]:
-    if frame.empty:
-        return []
-
+def _indicator_frame(frame: pd.DataFrame, pine: PineParams) -> dict[str, pd.Series]:
     close = frame["close"]
     open_ = frame["open"]
     high = frame["high"]
@@ -111,6 +110,108 @@ def replay_technical_events(
     signal_label = pd.Series("neutral", index=frame.index)
     signal_label.loc[technical_score >= pine.bullish_cutoff] = "bullish"
     signal_label.loc[technical_score <= pine.bearish_cutoff] = "bearish"
+
+    return {
+        "close": close,
+        "ema_fast": ema_fast,
+        "ema_slow": ema_slow,
+        "rsi_val": rsi_val,
+        "macd_line": macd_line,
+        "signal_line": signal_line,
+        "rel_vol": rel_vol,
+        "atr_val": atr_val,
+        "is_up_bar": is_up_bar,
+        "vol_spike": vol_spike,
+        "trend_score": trend_score,
+        "momentum_score": momentum_score,
+        "volume_score": volume_score,
+        "technical_score": technical_score,
+        "signal_label": signal_label,
+    }
+
+
+def build_latest_daily_bar(
+    symbol: str,
+    frame: pd.DataFrame,
+    *,
+    pine: PineParams | None = None,
+    timeframe: str = "1D",
+    source: str = "yfinance",
+) -> LatestDailyBar:
+    """Build TechnicalSignalInput from the latest completed daily bar.
+
+    Prototype-grade: callers typically feed yfinance OHLCV. Raises ValueError when
+    price history is missing or indicators cannot be computed yet.
+    """
+    if frame.empty:
+        raise ValueError("no price data")
+
+    pine = pine or PineParams()
+    indicators = _indicator_frame(frame, pine)
+    ts = frame.index[-1]
+    if pd.isna(indicators["technical_score"].loc[ts]):
+        raise ValueError("insufficient history")
+
+    bar_time = ts.to_pydatetime()
+    if bar_time.tzinfo is None:
+        bar_time = bar_time.replace(tzinfo=timezone.utc)
+
+    atr = indicators["atr_val"].loc[ts]
+    rel = indicators["rel_vol"].loc[ts]
+    current_price = float(indicators["close"].loc[ts])
+    previous_close: float | None = None
+    day_change_pct: float | None = None
+    if len(frame) >= 2:
+        previous_close = float(indicators["close"].iloc[-2])
+        if previous_close != 0:
+            day_change_pct = ((current_price - previous_close) / previous_close) * 100.0
+
+    return LatestDailyBar(
+        technical_input=TechnicalSignalInput(
+            symbol=symbol.upper(),
+            timeframe=timeframe,
+            signal=str(indicators["signal_label"].loc[ts]),
+            technical_score=int(indicators["technical_score"].loc[ts]),
+            trend_score=int(indicators["trend_score"].loc[ts]),
+            momentum_score=int(indicators["momentum_score"].loc[ts]),
+            volume_score=int(indicators["volume_score"].loc[ts]),
+            relative_volume=float(rel) if pd.notna(rel) else 0.0,
+            atr=float(atr) if pd.notna(atr) else None,
+            bar_time=bar_time,
+            source=source,
+        ),
+        current_price=current_price,
+        previous_close=previous_close,
+        day_change_pct=day_change_pct,
+    )
+
+
+def replay_technical_events(
+    symbol: str,
+    frame: pd.DataFrame,
+    *,
+    pine: PineParams,
+    timeframe: str = "1D",
+) -> list[ReplayEvent]:
+    if frame.empty:
+        return []
+
+    indicators = _indicator_frame(frame, pine)
+    close = indicators["close"]
+    ema_fast = indicators["ema_fast"]
+    ema_slow = indicators["ema_slow"]
+    rsi_val = indicators["rsi_val"]
+    macd_line = indicators["macd_line"]
+    signal_line = indicators["signal_line"]
+    rel_vol = indicators["rel_vol"]
+    atr_val = indicators["atr_val"]
+    is_up_bar = indicators["is_up_bar"]
+    vol_spike = indicators["vol_spike"]
+    trend_score = indicators["trend_score"]
+    momentum_score = indicators["momentum_score"]
+    volume_score = indicators["volume_score"]
+    technical_score = indicators["technical_score"]
+    signal_label = indicators["signal_label"]
 
     ema_buy = _crossover(ema_fast, ema_slow)
     ema_sell = _crossunder(ema_fast, ema_slow)

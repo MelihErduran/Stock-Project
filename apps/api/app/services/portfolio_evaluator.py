@@ -1,0 +1,259 @@
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from agents import run_signal_pipeline
+from agents.llm_config import live_api_key_name, normalize_provider, resolve_llm_credentials
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.config import settings
+from app.models.evaluation_job import EvaluationJob
+from app.models.portfolio import Portfolio
+from app.models.portfolio_snapshot import PortfolioSnapshot
+from app.models.position import Position
+from app.models.position_evaluation import PositionEvaluation
+from app.services.daily_bar import fetch_latest_daily_bar
+
+logger = logging.getLogger(__name__)
+
+ET = ZoneInfo("America/New_York")
+
+
+def et_today() -> date:
+    return datetime.now(ET).date()
+
+
+def next_snapshot_revision(
+    db: Session, *, portfolio_id: uuid.UUID, snapshot_date: date
+) -> int:
+    current = db.scalar(
+        select(func.coalesce(func.max(PortfolioSnapshot.revision), 0)).where(
+            PortfolioSnapshot.portfolio_id == portfolio_id,
+            PortfolioSnapshot.snapshot_date == snapshot_date,
+        )
+    )
+    return int(current or 0) + 1
+
+
+def enqueue_portfolio_refresh(
+    db: Session,
+    *,
+    portfolio: Portfolio,
+    trigger: str = "manual_refresh",
+) -> tuple[PortfolioSnapshot, EvaluationJob]:
+    snapshot_date = et_today()
+    revision = next_snapshot_revision(
+        db, portfolio_id=portfolio.id, snapshot_date=snapshot_date
+    )
+    positions = list(portfolio.positions)
+    snapshot = PortfolioSnapshot(
+        portfolio_id=portfolio.id,
+        snapshot_date=snapshot_date,
+        revision=revision,
+        evaluated_at=datetime.now(timezone.utc),
+        status="running",
+        phase="fetching_prices",
+        positions_total=len(positions),
+        positions_done=0,
+        effective_agent_mode="auto",
+    )
+    db.add(snapshot)
+    db.flush()
+
+    for position in positions:
+        db.add(
+            PositionEvaluation(
+                portfolio_snapshot_id=snapshot.id,
+                position_id=position.id,
+                symbol=position.symbol,
+                status="pending",
+            )
+        )
+
+    job = EvaluationJob(
+        portfolio_id=portfolio.id,
+        snapshot_id=snapshot.id,
+        trigger=trigger,
+        status="queued",
+        idempotency_key=f"{trigger}:{portfolio.id}:{snapshot_date}:r{revision}:{uuid.uuid4().hex[:8]}",
+        priority=100,
+    )
+    db.add(job)
+    db.commit()
+    db.refresh(snapshot)
+    db.refresh(job)
+    return snapshot, job
+
+
+def _agent_mode_and_credentials() -> tuple[str, str | None, str, str]:
+    llm_provider = normalize_provider(settings.llm_provider)
+    api_key, model, llm_provider = resolve_llm_credentials(
+        llm_provider=llm_provider,
+        gemini_api_key=settings.gemini_api_key,
+        gemini_model=settings.gemini_model,
+        xai_api_key=settings.xai_api_key,
+        xai_model=settings.xai_model,
+    )
+    mode = "live" if api_key else "fallback"
+    if api_key is None:
+        logger.warning(
+            "%s not set — portfolio evaluator using fallback agents",
+            live_api_key_name(llm_provider),
+        )
+    return mode, api_key, model, llm_provider
+
+
+def _unrealized_pnl_pct(
+    *, shares: Decimal, cost_basis: Decimal, current_price: Decimal
+) -> Decimal | None:
+    if cost_basis <= 0:
+        return None
+    return ((current_price - cost_basis) / cost_basis) * Decimal("100")
+
+
+def _evaluate_one_position(
+    db: Session,
+    *,
+    evaluation: PositionEvaluation,
+    position: Position,
+    api_key: str | None,
+    model: str,
+    llm_provider: str,
+) -> None:
+    evaluation.status = "running"
+    evaluation.evaluated_at = datetime.now(timezone.utc)
+    db.commit()
+
+    try:
+        latest = fetch_latest_daily_bar(position.symbol)
+        result = run_signal_pipeline(
+            latest.technical_input,
+            finnhub_api_key=settings.finnhub_api_key.strip(),
+            news_lookback_days=settings.news_lookback_days,
+            macro_lookahead_days=settings.macro_lookahead_days,
+            earnings_risk_hours=settings.earnings_risk_hours,
+            api_key=api_key,
+            model=model,
+            llm_provider=llm_provider,
+        )
+        price = Decimal(str(round(latest.current_price, 4)))
+        evaluation.current_price = price
+        evaluation.day_change_pct = (
+            Decimal(str(round(latest.day_change_pct, 4)))
+            if latest.day_change_pct is not None
+            else None
+        )
+        evaluation.unrealized_pnl_pct = _unrealized_pnl_pct(
+            shares=position.shares,
+            cost_basis=position.cost_basis_per_share,
+            current_price=price,
+        )
+        # Day 3: single-horizon fusion stored in the 5d slot.
+        evaluation.bias_5d = result.fusion.signal_label
+        evaluation.confidence_5d = Decimal(str(round(result.fusion.confidence, 3)))
+        evaluation.technical_json = result.technical.model_dump(mode="json")
+        evaluation.news_json = result.news.model_dump(mode="json")
+        evaluation.macro_json = result.macro.model_dump(mode="json")
+        evaluation.fundamentals_json = result.fundamentals.model_dump(mode="json")
+        evaluation.risk_json = result.risk.model_dump(mode="json")
+        evaluation.fusion_5d_json = result.fusion.model_dump(mode="json")
+        evaluation.card_summary = result.fusion.explanation
+        evaluation.status = "done"
+        evaluation.error = None
+    except Exception as exc:
+        logger.exception("position evaluation failed for %s", position.symbol)
+        evaluation.status = "failed"
+        evaluation.error = str(exc)
+
+
+def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot | None:
+    job = db.get(EvaluationJob, job_id)
+    if job is None:
+        return None
+
+    snapshot = db.scalar(
+        select(PortfolioSnapshot)
+        .where(PortfolioSnapshot.id == job.snapshot_id)
+        .options(selectinload(PortfolioSnapshot.position_evaluations))
+    )
+    if snapshot is None:
+        return None
+
+    portfolio = db.scalar(
+        select(Portfolio)
+        .where(Portfolio.id == job.portfolio_id)
+        .options(selectinload(Portfolio.positions))
+    )
+    if portfolio is None:
+        job.status = "failed"
+        job.error = "portfolio not found"
+        snapshot.status = "failed"
+        snapshot.error = "portfolio not found"
+        snapshot.phase = "done"
+        db.commit()
+        return snapshot
+
+    positions_by_id = {p.id: p for p in portfolio.positions}
+    mode, api_key, model, llm_provider = _agent_mode_and_credentials()
+    snapshot.effective_agent_mode = mode
+    snapshot.phase = "evaluating_positions"
+    job.status = "running"
+    job.attempts += 1
+    job.started_at = datetime.now(timezone.utc)
+    db.commit()
+
+    done = 0
+    failed = 0
+    for evaluation in snapshot.position_evaluations:
+        position = positions_by_id.get(evaluation.position_id)
+        if position is None:
+            evaluation.status = "failed"
+            evaluation.error = "position no longer exists"
+            failed += 1
+        else:
+            _evaluate_one_position(
+                db,
+                evaluation=evaluation,
+                position=position,
+                api_key=api_key,
+                model=model,
+                llm_provider=llm_provider,
+            )
+            if evaluation.status == "done":
+                done += 1
+            else:
+                failed += 1
+        snapshot.positions_done = done + failed
+        db.commit()
+
+    snapshot.positions_done = done + failed
+    snapshot.evaluated_at = datetime.now(timezone.utc)
+    snapshot.phase = "done"
+    if failed == 0:
+        snapshot.status = "done"
+        snapshot.error = None
+    elif done == 0 and snapshot.positions_total > 0:
+        snapshot.status = "failed"
+        snapshot.error = "all position evaluations failed"
+    elif failed > 0:
+        snapshot.status = "partial"
+        snapshot.error = f"{failed} position evaluation(s) failed"
+    else:
+        snapshot.status = "done"
+
+    # Empty portfolio: still a successful snapshot.
+    if snapshot.positions_total == 0:
+        snapshot.status = "done"
+        snapshot.error = None
+
+    job.status = "done" if snapshot.status in {"done", "partial"} else "failed"
+    job.error = snapshot.error
+    job.finished_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(snapshot)
+    return snapshot
