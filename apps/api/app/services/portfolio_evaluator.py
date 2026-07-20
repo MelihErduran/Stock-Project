@@ -147,7 +147,9 @@ def enqueue_portfolio_refresh(
     return snapshot, job
 
 
-def _agent_mode_and_credentials() -> tuple[str, str | None, str, str]:
+def _agent_mode_and_credentials(
+    *, live_agents_allowed: bool = True
+) -> tuple[str, str | None, str, str]:
     llm_provider = normalize_provider(settings.llm_provider)
     api_key, model, llm_provider = resolve_llm_credentials(
         llm_provider=llm_provider,
@@ -156,6 +158,9 @@ def _agent_mode_and_credentials() -> tuple[str, str | None, str, str]:
         xai_api_key=settings.xai_api_key,
         xai_model=settings.xai_model,
     )
+    if not live_agents_allowed:
+        logger.info("plan does not allow live agents — using fallback mode")
+        return "fallback", None, model, llm_provider
     mode = "live" if api_key else "fallback"
     if api_key is None:
         logger.warning(
@@ -171,6 +176,72 @@ def _unrealized_pnl_pct(
     if cost_basis <= 0:
         return None
     return ((current_price - cost_basis) / cost_basis) * Decimal("100")
+
+
+def _sanitize_position_evaluation(
+    db: Session,
+    evaluation: PositionEvaluation,
+    *,
+    portfolio_id: uuid.UUID,
+) -> None:
+    from app.services.compliance import (
+        log_compliance_alert,
+        sanitize_agent_payload,
+        sanitize_text,
+    )
+
+    for attr in (
+        "technical_json",
+        "news_json",
+        "macro_json",
+        "fundamentals_json",
+        "risk_json",
+        "fusion_1d_json",
+        "fusion_5d_json",
+        "fusion_20d_json",
+    ):
+        raw = getattr(evaluation, attr)
+        if isinstance(raw, dict):
+            setattr(
+                evaluation,
+                attr,
+                sanitize_agent_payload(
+                    db,
+                    raw,
+                    context=f"{attr} {evaluation.symbol}",
+                    portfolio_id=portfolio_id,
+                ),
+            )
+    for attr in ("card_summary", "driver_change"):
+        raw = getattr(evaluation, attr)
+        if isinstance(raw, str) and raw:
+            cleaned, matches = sanitize_text(raw)
+            if matches:
+                setattr(evaluation, attr, cleaned)
+                log_compliance_alert(
+                    db,
+                    matches=matches,
+                    context=f"{attr} {evaluation.symbol}",
+                    portfolio_id=portfolio_id,
+                )
+    if isinstance(evaluation.what_to_watch, list):
+        cleaned_list = []
+        all_matches: list[str] = []
+        for item in evaluation.what_to_watch:
+            if isinstance(item, str):
+                cleaned, matches = sanitize_text(item)
+                cleaned_list.append(cleaned)
+                all_matches.extend(matches)
+            else:
+                cleaned_list.append(item)
+        evaluation.what_to_watch = cleaned_list
+        if all_matches:
+            log_compliance_alert(
+                db,
+                matches=all_matches,
+                context=f"what_to_watch {evaluation.symbol}",
+                portfolio_id=portfolio_id,
+            )
 
 
 def _apply_multi_horizon(evaluation: PositionEvaluation, *, result) -> None:
@@ -478,7 +549,17 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
         return snapshot
 
     positions_by_id = {p.id: p for p in portfolio.positions}
-    mode, api_key, model, llm_provider = _agent_mode_and_credentials()
+    from app.models.user import User
+    from app.services.entitlements import get_entitlements
+
+    owner = getattr(portfolio, "user", None)
+    if not isinstance(owner, User):
+        fetched = db.get(User, portfolio.user_id)
+        owner = fetched if isinstance(fetched, User) else None
+    ents = get_entitlements(owner.plan if owner else "free")
+    mode, api_key, model, llm_provider = _agent_mode_and_credentials(
+        live_agents_allowed=ents.live_agents
+    )
     snapshot.effective_agent_mode = mode
     snapshot.phase = "evaluating_positions"
     job.status = "running"
@@ -506,6 +587,9 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
                 llm_provider=llm_provider,
             )
             if evaluation.status == "done":
+                _sanitize_position_evaluation(
+                    db, evaluation, portfolio_id=snapshot.portfolio_id
+                )
                 done += 1
             else:
                 failed += 1
@@ -536,6 +620,14 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
                 model=model,
                 llm_provider=llm_provider,
             )
+            from app.services.compliance import sanitize_agent_payload
+
+            snapshot.portfolio_agent_json = sanitize_agent_payload(
+                db,
+                snapshot.portfolio_agent_json,
+                context=f"portfolio_agent snapshot={snapshot.id}",
+                portfolio_id=snapshot.portfolio_id,
+            )
         except Exception as exc:
             logger.exception("portfolio agent failed for snapshot %s", snapshot.id)
             try:
@@ -551,6 +643,14 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
                 snapshot.portfolio_agent_json = fallback_portfolio_agent(
                     payload
                 ).model_dump(mode="json")
+                from app.services.compliance import sanitize_agent_payload
+
+                snapshot.portfolio_agent_json = sanitize_agent_payload(
+                    db,
+                    snapshot.portfolio_agent_json,
+                    context=f"portfolio_agent_fallback snapshot={snapshot.id}",
+                    portfolio_id=snapshot.portfolio_id,
+                )
             except Exception:
                 logger.exception("portfolio agent fallback also failed")
                 agent_error = f"portfolio agent failed: {exc}"

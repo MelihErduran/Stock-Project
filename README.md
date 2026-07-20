@@ -85,14 +85,36 @@ npm run dev
 ```text
 stock-project/
   apps/
-    api/          # FastAPI backend
-    web/          # Next.js frontend
+    api/          # FastAPI backend (v1 + /v3)
+    web/          # Next.js frontend (v3 landing at /, v1 at /dashboard)
     pine/         # TradingView Pine Script
-    agents/       # AI agent package (Day 5+)
+    agents/       # AI agent package
+    backtest/     # Historical pipeline backtests
   docs/
+    spec-v3.md
+    v3-ops.md     # v3 setup, CSV, cron, recovery
+    gtm-day14.md  # payment link, demo video, social seeds
   docker-compose.yml
+  .github/workflows/ci.yml
   .env.example
 ```
+
+## SignalOS v3 (portfolio brief)
+
+Daily portfolio evaluator — upload holdings, multi-horizon research cards, morning digest.
+
+- Ops guide: [docs/v3-ops.md](docs/v3-ops.md)
+- GTM / Day 14 checklist: [docs/gtm-day14.md](docs/gtm-day14.md)
+- Public demo: http://localhost:3000/v3/demo
+- Smoke: `./signal smoke` (API health/ready + landing + demo + v1 coexistence)
+
+```bash
+./signal nightly-enqueue
+./signal worker --max-jobs 20
+./signal digest-hourly
+```
+
+Docker full stack (optional): `docker compose --profile full up -d --build`
 
 ## Day 1 status
 

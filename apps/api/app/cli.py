@@ -1,9 +1,10 @@
-"""CLI entrypoints for nightly enqueue and the evaluation worker.
+"""CLI entrypoints for nightly enqueue, evaluation worker, and morning digests.
 
 Examples:
   cd apps/api && .venv/bin/python -m app.cli nightly-enqueue
   cd apps/api && .venv/bin/python -m app.cli worker --once
   cd apps/api && .venv/bin/python -m app.cli worker --max-jobs 10
+  cd apps/api && .venv/bin/python -m app.cli digest-hourly
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import sys
 
 from app.db import SessionLocal
 from app.services.evaluation_worker import run_worker_loop, worker_once
+from app.services.morning_digest import run_hourly_digests
 from app.services.nightly_enqueue import enqueue_nightly_evaluations
 
 
@@ -64,6 +66,19 @@ def cmd_worker(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_digest_hourly(args: argparse.Namespace) -> int:
+    db = SessionLocal()
+    try:
+        result = run_hourly_digests(db)
+    finally:
+        db.close()
+    print(
+        f"digest hourly: sent={result.sent} skipped={result.skipped} "
+        f"failed={result.failed} retried={result.retried}"
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="app.cli", description="SignalOS v3 ops CLI")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -87,6 +102,12 @@ def build_parser() -> argparse.ArgumentParser:
     worker.add_argument("--max-attempts", type=int, default=3)
     worker.add_argument("--stale-minutes", type=int, default=30)
     worker.set_defaults(func=cmd_worker)
+
+    digest = sub.add_parser(
+        "digest-hourly",
+        help="Send morning digests for portfolios at their local digest hour",
+    )
+    digest.set_defaults(func=cmd_digest_hourly)
 
     return parser
 

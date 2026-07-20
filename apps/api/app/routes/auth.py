@@ -9,7 +9,13 @@ from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.models.user import User
 from app.models.watchlist import WatchlistItem
-from app.schemas.auth import LoginRequest, OnboardingRequest, SignupRequest, UserResponse
+from app.schemas.auth import (
+    LoginRequest,
+    OnboardingRequest,
+    SignupRequest,
+    UserResponse,
+    V3OnboardingRequest,
+)
 from app.services.auth import (
     SESSION_COOKIE,
     SESSION_DAYS,
@@ -156,6 +162,25 @@ def complete_onboarding(
             detail="At least one ticker is required",
         )
 
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.patch("/onboarding/v3", response_model=UserResponse)
+def complete_v3_onboarding(
+    payload: V3OnboardingRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    """Mark onboarding complete for portfolio-first v3 flow (no watchlist)."""
+    if user.role != "admin":
+        user.role = payload.role
+    # Normalize legacy plan aliases while accepting v3 plan names.
+    from app.services.entitlements import normalize_plan
+
+    user.plan = normalize_plan(payload.plan)
+    user.onboarding_completed = True
     db.commit()
     db.refresh(user)
     return user

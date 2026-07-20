@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -70,6 +70,7 @@ class SnapshotHealthRow(BaseModel):
 class SnapshotHealthResponse(BaseModel):
     items: list[SnapshotHealthRow]
     alerts_consecutive_failures: int
+    digest_failures_7d: int = 0
 
 
 @router.get("/technical-signals", response_model=TechnicalSignalsResponse)
@@ -182,9 +183,20 @@ def admin_snapshot_health(db: Session = Depends(get_db)) -> SnapshotHealthRespon
         .select_from(Alert)
         .where(Alert.subject.like("[portfolio_eval_failure]%"))
     )
+    digest_cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    digest_failures = db.scalar(
+        select(func.count())
+        .select_from(Alert)
+        .where(
+            Alert.kind == "morning_digest",
+            Alert.status == "failed",
+            Alert.created_at >= digest_cutoff,
+        )
+    )
     return SnapshotHealthResponse(
         items=items,
         alerts_consecutive_failures=int(consecutive_alerts or 0),
+        digest_failures_7d=int(digest_failures or 0),
     )
 
 

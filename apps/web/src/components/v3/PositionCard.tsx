@@ -1,5 +1,6 @@
 import type { V3MetricsPositionRow, V3PositionEvaluation } from "@/types/v3";
 
+import { ComplianceDisclaimer } from "./ComplianceDisclaimer";
 import {
   biasLabel,
   biasStyle,
@@ -171,6 +172,8 @@ export function PositionCard({ evaluation, metricsRow }: Props) {
           ))}
         </div>
       ) : null}
+
+      <ComplianceDisclaimer className="mt-3 border-t border-zinc-100 pt-2 text-left text-[10px] leading-4 text-zinc-400 dark:border-zinc-900" />
     </article>
   );
 }

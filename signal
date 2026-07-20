@@ -470,23 +470,89 @@ cmd_backtest() {
   "$API_DIR/.venv/bin/python" -m backtest "$@"
 }
 
+cmd_worker() {
+  setup_api
+  log "starting evaluation worker $*"
+  (cd "$API_DIR" && .venv/bin/python -m app.cli worker "$@")
+}
+
+cmd_digest_hourly() {
+  setup_api
+  (cd "$API_DIR" && .venv/bin/python -m app.cli digest-hourly "$@")
+}
+
+cmd_nightly_enqueue() {
+  setup_api
+  (cd "$API_DIR" && .venv/bin/python -m app.cli nightly-enqueue "$@")
+}
+
+cmd_smoke() {
+  local ok=0
+  log "smoke: checking API health/ready and public web routes"
+  if curl -fsS "http://127.0.0.1:8000/health" | grep -q '"status":"ok"'; then
+    log "smoke: /health ok"
+  else
+    log "smoke: /health FAILED — is the API running? (./signal start)"
+    ok=1
+  fi
+  if curl -fsS "http://127.0.0.1:8000/ready" | grep -q '"status":"ready"'; then
+    log "smoke: /ready ok"
+  else
+    log "smoke: /ready FAILED — check Postgres + DATABASE_URL"
+    ok=1
+  fi
+  if curl -fsS "http://127.0.0.1:8000/v3/demo" | grep -q 'SignalOS Demo Book'; then
+    log "smoke: /v3/demo API ok"
+  else
+    log "smoke: /v3/demo API FAILED"
+    ok=1
+  fi
+  if curl -fsS -o /dev/null -w "%{http_code}" "http://127.0.0.1:3000/" | grep -q '200'; then
+    log "smoke: web / ok"
+  else
+    log "smoke: web / FAILED — is the web app running?"
+    ok=1
+  fi
+  if curl -fsS -o /dev/null -w "%{http_code}" "http://127.0.0.1:3000/v3/demo" | grep -q '200'; then
+    log "smoke: web /v3/demo ok"
+  else
+    log "smoke: web /v3/demo FAILED"
+    ok=1
+  fi
+  if curl -fsS -o /dev/null -w "%{http_code}" "http://127.0.0.1:3000/dashboard" | grep -Eq '200|307|302'; then
+    log "smoke: v1 /dashboard reachable (coexistence)"
+  else
+    log "smoke: v1 /dashboard FAILED"
+    ok=1
+  fi
+  [[ "$ok" -eq 0 ]] || die "smoke checks failed"
+  log "smoke: all checks passed"
+}
+
 usage() {
   cat <<EOF
 Usage: ./signal <command>
 
 Commands:
-  start          Start postgres, api, and web
-  stop           Stop api, web, and ngrok
-  status         Show what is running
-  tunnel         Start ngrok and print TradingView webhook URL
-  webhook        Show current TradingView webhook URL
-  test-webhook   Send a test alert through the tunnel
-  backtest       Run historical backtest (run | tune)
+  start             Start postgres, api, and web
+  stop              Stop api, web, and ngrok
+  status            Show what is running
+  tunnel            Start ngrok and print TradingView webhook URL
+  webhook           Show current TradingView webhook URL
+  test-webhook      Send a test alert through the tunnel
+  backtest          Run historical backtest (run | tune)
+  nightly-enqueue   Enqueue nightly portfolio evaluations
+  worker            Process evaluation_jobs (pass --once / --max-jobs)
+  digest-hourly     Send morning digests for matching local hours
+  smoke             Curl health, ready, demo, landing, v1 coexistence
 
 Examples:
   ./signal backtest run --symbols NVDA,AAPL --from 2023-01-01 --to 2025-06-01
-  ./signal backtest run --universe top100 --from 2025-08-01 --to 2026-07-01 --fallback
-  ./signal backtest tune --grid fusion_technical=0.25,0.30,0.35
+  ./signal worker --max-jobs 20
+  ./signal digest-hourly
+  ./signal smoke
+
+Docs: docs/v3-ops.md  docs/gtm-day14.md
 
 EOF
 }
@@ -501,8 +567,12 @@ main() {
     webhook) cmd_webhook ;;
     test-webhook) cmd_test_webhook ;;
     backtest) shift; cmd_backtest "$@" ;;
-    "" | -h | --help | help) usage ;;
-    *) die "unknown command: $cmd (try ./signal start)" ;;
+    nightly-enqueue) shift; cmd_nightly_enqueue "$@" ;;
+    worker) shift; cmd_worker "$@" ;;
+    digest-hourly) shift; cmd_digest_hourly "$@" ;;
+    smoke) cmd_smoke ;;
+    -h|--help|help|"") usage ;;
+    *) die "unknown command: $cmd (try --help)" ;;
   esac
 }
 

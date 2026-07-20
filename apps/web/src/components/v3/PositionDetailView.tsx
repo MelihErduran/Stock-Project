@@ -12,6 +12,7 @@ import type {
 } from "@/types/v3";
 
 import { BiasHistoryChart } from "./BiasHistoryChart";
+import { ComplianceDisclaimer } from "./ComplianceDisclaimer";
 import {
   biasLabel,
   biasStyle,
@@ -430,6 +431,8 @@ export function PositionDetailView({ positionId }: Props) {
               <BiasHistoryChart items={history} />
             </div>
           </Section>
+
+          <ComplianceDisclaimer className="text-left text-xs leading-5 text-zinc-500" />
         </>
       )}
     </div>

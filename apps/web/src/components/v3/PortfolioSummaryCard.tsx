@@ -13,6 +13,7 @@ import {
   SectorDonut,
   ValueSparkline,
 } from "./charts";
+import { ComplianceDisclaimer } from "./ComplianceDisclaimer";
 import {
   flagLabel,
   formatPct,
@@ -77,6 +78,8 @@ type Props = {
   onRefresh: () => void;
   refreshing: boolean;
   refreshError: string | null;
+  refreshRemaining?: number | null;
+  refreshLimit?: number | null;
 };
 
 export function PortfolioSummaryCard({
@@ -85,12 +88,19 @@ export function PortfolioSummaryCard({
   onRefresh,
   refreshing,
   refreshError,
+  refreshRemaining,
+  refreshLimit,
 }: Props) {
   const [openFlag, setOpenFlag] = useState<string | null>(null);
 
   const metrics = snapshot.metrics_json;
   const agent = snapshot.portfolio_agent_json;
   const flags = metrics?.flags ?? [];
+  const exhausted =
+    refreshRemaining !== null &&
+    refreshRemaining !== undefined &&
+    refreshRemaining === 0;
+  const refreshDisabled = refreshing || exhausted;
 
   const valuePoints = history
     .filter((s) => s.total_value !== null && (s.status === "done" || s.status === "partial"))
@@ -145,11 +155,25 @@ export function PortfolioSummaryCard({
           <button
             type="button"
             onClick={onRefresh}
-            disabled={refreshing}
+            disabled={refreshDisabled}
             className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
           >
             {refreshing ? "Evaluating…" : "Refresh"}
           </button>
+          {refreshRemaining !== null &&
+          refreshRemaining !== undefined &&
+          refreshLimit !== null &&
+          refreshLimit !== undefined ? (
+            <p className="text-xs text-zinc-500">
+              {refreshRemaining} of {refreshLimit} refreshes left today
+            </p>
+          ) : null}
+          {exhausted ? (
+            <p className="max-w-60 text-right text-xs text-amber-700 dark:text-amber-300">
+              Daily refresh limit reached. Nightly evaluation still runs; upgrade
+              for more on-demand refreshes.
+            </p>
+          ) : null}
           {refreshError ? (
             <p className="max-w-60 text-right text-xs text-red-500">
               {refreshError}
@@ -242,6 +266,8 @@ export function PortfolioSummaryCard({
           />
         </div>
       </div>
+
+      <ComplianceDisclaimer className="mt-5 border-t border-zinc-100 pt-3 text-left text-[11px] leading-4 text-zinc-400 dark:border-zinc-900" />
     </section>
   );
 }

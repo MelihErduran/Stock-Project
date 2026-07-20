@@ -168,6 +168,29 @@ class PortfolioDetailResponse(BaseModel):
     updated_at: datetime
 
 
+class DigestPreviewResponse(BaseModel):
+    subject: str
+    text_body: str
+    html_body: str
+    portfolio_id: UUID
+    snapshot_id: UUID
+    local_date: date
+    idempotency_key: str
+
+
+class DigestFailureItem(BaseModel):
+    id: UUID
+    portfolio_id: UUID | None
+    subject: str
+    error_message: str | None
+    attempt_count: int
+    created_at: datetime
+
+
+class DigestFailuresResponse(BaseModel):
+    items: list[DigestFailureItem]
+
+
 class PositionListResponse(BaseModel):
     items: list[PositionResponse]
 

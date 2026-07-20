@@ -330,7 +330,7 @@ def test_update_and_delete_position():
             {
                 "name": "Core",
                 "timezone": "America/New_York",
-                "weight_preset": "aggressive",
+                "weight_preset": "moonshot",
                 "email_digest_enabled": False,
                 "email_digest_hour": 8,
             },

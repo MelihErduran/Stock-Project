@@ -3,8 +3,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.routes.admin import router as admin_router
 from app.routes.auth import router as auth_router
+from app.routes.demo import router as demo_router
+from app.routes.entitlements import router as entitlements_router
 from app.routes.health import router as health_router
 from app.routes.paper_trades import router as paper_trades_router
+from app.routes.portfolios import digest_router
 from app.routes.portfolios import router as portfolios_router
 from app.routes.signals import router as signals_router
 from app.routes.snapshots import router as snapshots_router
@@ -31,5 +34,8 @@ app.include_router(paper_trades_router)
 app.include_router(webhooks_router)
 app.include_router(admin_router)
 app.include_router(portfolios_router)
+app.include_router(digest_router)
+app.include_router(demo_router)
+app.include_router(entitlements_router)
 app.include_router(universe_router)
 app.include_router(snapshots_router)

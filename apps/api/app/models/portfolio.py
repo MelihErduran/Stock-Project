@@ -16,7 +16,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
-WEIGHT_PRESETS = ("balanced",)
+WEIGHT_PRESETS = ("balanced", "aggressive", "conservative")
+DEFAULT_WEIGHT_PRESET = "balanced"
 
 
 class Portfolio(Base):

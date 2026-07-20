@@ -1,0 +1,16 @@
+.git
+.signal
+**/node_modules
+**/.venv
+**/__pycache__
+**/.next
+**/.pytest_cache
+**/*.pyc
+.env
+.env.*
+apps/web/.env*
+apps/api/.env*
+docs
+.pine
+*.md
+!apps/api/README*

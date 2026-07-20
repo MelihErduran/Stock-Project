@@ -187,6 +187,10 @@ export async function closePaperTrade(input: {
 
 import type {
   V3BulkPositionsResponse,
+  V3DemoResponse,
+  V3DigestFailure,
+  V3DigestPreview,
+  V3Entitlements,
   V3PortfolioDetail,
   V3PortfolioSummary,
   V3Position,
@@ -198,8 +202,52 @@ import type {
   V3SnapshotSummary,
 } from "@/types/v3";
 
+export async function completeV3Onboarding(input: {
+  role: "retail_trader" | "long_term_holder" | "investment_club";
+  plan: "free" | "personal" | "investor" | "beta" | "creator";
+}): Promise<User> {
+  return apiFetch<User>("/auth/onboarding/v3", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function fetchV3Entitlements(): Promise<V3Entitlements> {
+  return apiFetch<V3Entitlements>("/v3/me/entitlements");
+}
+
+export async function fetchV3Demo(): Promise<V3DemoResponse> {
+  const response = await fetch(`${API_URL}/v3/demo`, {
+    cache: "no-store",
+    credentials: "omit",
+  });
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(body || `Request failed with status ${response.status}`);
+  }
+  return response.json();
+}
+
 export async function fetchV3Portfolios(): Promise<V3PortfolioSummary[]> {
   return apiFetch<V3PortfolioSummary[]>("/v3/portfolios");
+}
+
+export async function createV3Portfolio(input: {
+  name: string;
+  timezone: string;
+  weight_preset?: string;
+  email_digest_enabled?: boolean;
+  email_digest_hour?: number;
+}): Promise<V3PortfolioDetail> {
+  return apiFetch<V3PortfolioDetail>("/v3/portfolios", {
+    method: "POST",
+    body: JSON.stringify({
+      weight_preset: "balanced",
+      email_digest_enabled: false,
+      email_digest_hour: 8,
+      ...input,
+    }),
+  });
 }
 
 export async function fetchV3Portfolio(
@@ -369,6 +417,21 @@ export async function fetchV3PositionHistory(
   return apiFetch<V3PositionHistory>(
     `/v3/positions/${positionId}/history?days=${days}`,
   );
+}
+
+export async function fetchV3DigestPreview(
+  portfolioId: string,
+): Promise<V3DigestPreview> {
+  return apiFetch<V3DigestPreview>(
+    `/v3/portfolios/${portfolioId}/digest/preview`,
+  );
+}
+
+export async function fetchV3DigestFailures(): Promise<V3DigestFailure[]> {
+  const data = await apiFetch<{ items: V3DigestFailure[] }>(
+    "/v3/digest-failures",
+  );
+  return data.items;
 }
 
 export type { HealthResponse } from "@/types/signals";

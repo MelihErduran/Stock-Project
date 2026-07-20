@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import type { User } from "@/types/signals";
 
+import { ComplianceDisclaimer } from "./ComplianceDisclaimer";
+
 type Props = {
   user: User;
   title?: string;
@@ -19,6 +21,8 @@ export function V3Shell({
   children,
   error,
 }: Props) {
+  const isAdmin = user.role === "admin";
+
   return (
     <div className="min-h-full bg-zinc-50 font-sans dark:bg-black">
       <header className="border-b border-zinc-200 bg-white px-6 py-4 dark:border-zinc-800 dark:bg-zinc-950">
@@ -57,6 +61,14 @@ export function V3Shell({
                 </Link>
               </>
             ) : null}
+            {isAdmin ? (
+              <Link
+                href="/v3/admin/evidence"
+                className="text-sm font-medium text-zinc-600 underline dark:text-zinc-400"
+              >
+                Evidence
+              </Link>
+            ) : null}
             <Link
               href="/dashboard"
               className="text-sm font-medium text-zinc-600 underline dark:text-zinc-400"
@@ -76,10 +88,8 @@ export function V3Shell({
 
       <main className="mx-auto max-w-6xl px-6 py-6">{children}</main>
 
-      <footer className="border-t border-zinc-200 bg-white px-6 py-4 text-center text-xs leading-5 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
-        Research context on your own holdings — directional bias, risk flags,
-        and what to watch. Not investment advice; no buy, sell, or hold
-        recommendations.
+      <footer className="border-t border-zinc-200 bg-white px-6 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+        <ComplianceDisclaimer />
       </footer>
     </div>
   );

@@ -8,6 +8,10 @@ from app.models.agent_output import AgentOutputRecord
 from app.models.alert import Alert
 from app.models.evidence_settings import EVIDENCE_SETTINGS_ID, EvidenceSettings
 from app.models.feedback import Feedback
+from app.models.portfolio import Portfolio
+from app.models.portfolio_snapshot import PortfolioSnapshot
+from app.models.position import Position
+from app.models.position_evaluation import PositionEvaluation
 from app.models.signal_run import SignalRun
 from app.models.user import User
 from app.schemas.evidence import (
@@ -130,6 +134,76 @@ def build_evidence(db: Session) -> EvidenceResponse:
             AgentRunsByDay(date=row.run_date, count=row.count)
             for row in runs_by_day_rows
         ],
+        v3_active_portfolios=int(
+            db.scalar(select(func.count()).select_from(Portfolio)) or 0
+        ),
+        v3_total_positions=int(
+            db.scalar(select(func.count()).select_from(Position)) or 0
+        ),
+        v3_snapshots_today=int(
+            db.scalar(
+                select(func.count())
+                .select_from(PortfolioSnapshot)
+                .where(PortfolioSnapshot.evaluated_at >= today_start)
+            )
+            or 0
+        ),
+        v3_cache_hits_today=int(
+            db.scalar(
+                select(func.coalesce(func.sum(PortfolioSnapshot.cache_hits), 0)).where(
+                    PortfolioSnapshot.evaluated_at >= today_start
+                )
+            )
+            or 0
+        ),
+        v3_cache_misses_today=int(
+            db.scalar(
+                select(
+                    func.coalesce(func.sum(PortfolioSnapshot.cache_misses), 0)
+                ).where(PortfolioSnapshot.evaluated_at >= today_start)
+            )
+            or 0
+        ),
+        v3_digest_sent_today=int(
+            db.scalar(
+                select(func.count())
+                .select_from(Alert)
+                .where(
+                    Alert.kind == "morning_digest",
+                    Alert.status == "sent",
+                    Alert.sent_at >= today_start,
+                )
+            )
+            or 0
+        ),
+        v3_digest_failed_today=int(
+            db.scalar(
+                select(func.count())
+                .select_from(Alert)
+                .where(
+                    Alert.kind == "morning_digest",
+                    Alert.status == "failed",
+                    Alert.created_at >= today_start,
+                )
+            )
+            or 0
+        ),
+        v3_position_eval_failures_today=int(
+            db.scalar(
+                select(func.count())
+                .select_from(PositionEvaluation)
+                .where(
+                    PositionEvaluation.status == "failed",
+                    PositionEvaluation.evaluated_at >= today_start,
+                )
+            )
+            or 0
+        ),
+        v3_last_successful_snapshot_at=db.scalar(
+            select(func.max(PortfolioSnapshot.evaluated_at)).where(
+                PortfolioSnapshot.status.in_(("done", "partial"))
+            )
+        ),
     )
 
 

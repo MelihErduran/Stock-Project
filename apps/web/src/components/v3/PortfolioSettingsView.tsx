@@ -7,12 +7,19 @@ import {
   bulkUploadV3Csv,
   createV3Position,
   deleteV3Position,
+  fetchV3DigestPreview,
+  fetchV3Entitlements,
   fetchV3Portfolio,
   refreshV3Portfolio,
   updateV3Portfolio,
   updateV3Position,
 } from "@/lib/api";
-import type { V3PortfolioDetail, V3Position } from "@/types/v3";
+import type {
+  V3DigestPreview,
+  V3Entitlements,
+  V3PortfolioDetail,
+  V3Position,
+} from "@/types/v3";
 
 import { formatMoney } from "./format";
 
@@ -24,6 +31,8 @@ const TIMEZONES = [
   "UTC",
 ];
 
+const WEIGHT_PRESETS = ["balanced", "aggressive", "conservative"] as const;
+
 type Props = { portfolioId: string };
 
 export function PortfolioSettingsView({ portfolioId }: Props) {
@@ -33,11 +42,16 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const [holdingsDirty, setHoldingsDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [entitlements, setEntitlements] = useState<V3Entitlements | null>(null);
 
   const [name, setName] = useState("");
   const [timezone, setTimezone] = useState("America/New_York");
+  const [weightPreset, setWeightPreset] = useState("balanced");
   const [digestEnabled, setDigestEnabled] = useState(false);
   const [digestHour, setDigestHour] = useState(8);
+  const [preview, setPreview] = useState<V3DigestPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   const [newSymbol, setNewSymbol] = useState("");
   const [newShares, setNewShares] = useState("");
@@ -48,12 +62,17 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const detail = await fetchV3Portfolio(portfolioId);
+      const [detail, ents] = await Promise.all([
+        fetchV3Portfolio(portfolioId),
+        fetchV3Entitlements().catch(() => null),
+      ]);
       setPortfolio(detail);
       setName(detail.name);
       setTimezone(detail.timezone);
+      setWeightPreset(detail.weight_preset || "balanced");
       setDigestEnabled(detail.email_digest_enabled);
       setDigestHour(detail.email_digest_hour);
+      setEntitlements(ents);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load portfolio");
     } finally {
@@ -77,11 +96,14 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
       const updated = await updateV3Portfolio(portfolioId, {
         name,
         timezone,
-        weight_preset: portfolio?.weight_preset ?? "balanced",
+        weight_preset: entitlements?.weight_presets_allowed
+          ? weightPreset
+          : "balanced",
         email_digest_enabled: digestEnabled,
         email_digest_hour: digestHour,
       });
       setPortfolio(updated);
+      setWeightPreset(updated.weight_preset);
       setMessage("Settings saved.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
@@ -172,6 +194,22 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
     }
   }
 
+  async function loadPreview() {
+    setPreviewLoading(true);
+    setPreviewError(null);
+    try {
+      const data = await fetchV3DigestPreview(portfolioId);
+      setPreview(data);
+    } catch (err) {
+      setPreview(null);
+      setPreviewError(
+        err instanceof Error ? err.message : "Preview unavailable",
+      );
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
   if (loading) {
     return <p className="text-sm text-zinc-500">Loading settings…</p>;
   }
@@ -247,10 +285,36 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
             ))}
           </select>
         </label>
-        <p className="text-xs text-zinc-400">
-          Weight preset: <strong>{portfolio.weight_preset}</strong> (balanced
-          only in MVP)
-        </p>
+        <label className="block text-sm">
+          <span className="text-zinc-500">Weight preset</span>
+          {entitlements?.weight_presets_allowed ? (
+            <select
+              value={weightPreset}
+              onChange={(e) => setWeightPreset(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+            >
+              {WEIGHT_PRESETS.map((preset) => (
+                <option key={preset} value={preset}>
+                  {preset}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <>
+              <select
+                value="balanced"
+                disabled
+                className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 opacity-70 dark:border-zinc-700 dark:bg-zinc-900"
+              >
+                <option value="balanced">balanced</option>
+              </select>
+              <p className="mt-1 text-xs text-zinc-400">
+                Balanced only on Free. Upgrade to Personal or Investor to choose
+                aggressive or conservative.
+              </p>
+            </>
+          )}
+        </label>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -278,6 +342,48 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
           {saving ? "Saving…" : "Save settings"}
         </button>
       </form>
+
+      <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Digest preview
+            </h3>
+            <p className="mt-1 text-xs text-zinc-500">
+              See today&apos;s would-be morning email without sending it.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadPreview()}
+            disabled={previewLoading}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
+          >
+            {previewLoading ? "Loading…" : "Preview email"}
+          </button>
+        </div>
+        {previewError ? (
+          <p className="text-sm text-amber-700 dark:text-amber-300">
+            {previewError}
+          </p>
+        ) : null}
+        {preview ? (
+          <div className="space-y-3">
+            <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+              Subject: {preview.subject}
+            </p>
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-zinc-50 p-3 text-xs text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+              {preview.text_body}
+            </pre>
+            <iframe
+              title="Digest HTML preview"
+              srcDoc={preview.html_body}
+              className="h-80 w-full rounded-lg border border-zinc-200 bg-white dark:border-zinc-800"
+              sandbox=""
+            />
+          </div>
+        ) : null}
+      </section>
 
       <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -16,5 +16,67 @@ services:
       timeout: 5s
       retries: 5
 
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: signalos-api
+    profiles: ["full"]
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://signalos:signalos@postgres:5432/signalos
+      APP_BASE_URL: http://localhost:3000
+      SESSION_SECRET: change-me-in-production-use-32plus-chars
+      ENVIRONMENT: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: signalos-worker
+    profiles: ["full"]
+    command: ["python", "-m", "app.cli", "worker", "--max-jobs", "50"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://signalos:signalos@postgres:5432/signalos
+      SESSION_SECRET: change-me-in-production-use-32plus-chars
+      ENVIRONMENT: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+        NEXT_PUBLIC_PAYMENT_LINK: ${NEXT_PUBLIC_PAYMENT_LINK:-}
+    container_name: signalos-web
+    profiles: ["full"]
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   pgdata:

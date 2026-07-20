@@ -63,12 +63,16 @@ def is_email_configured() -> bool:
     return bool(settings.smtp_host.strip() and settings.alert_email_from.strip())
 
 
-def send_email_smtp(*, to: str, subject: str, body: str) -> None:
+def send_email_smtp(
+    *, to: str, subject: str, body: str, html_body: str | None = None
+) -> None:
     message = EmailMessage()
     message["Subject"] = subject
     message["From"] = settings.alert_email_from.strip()
     message["To"] = to
     message.set_content(body)
+    if html_body:
+        message.add_alternative(html_body, subtype="html")
 
     host = settings.smtp_host.strip()
     port = settings.smtp_port

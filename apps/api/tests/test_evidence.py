@@ -28,7 +28,26 @@ def test_get_evidence_aggregates_counts(admin_client: TestClient):
     db = MagicMock()
     db.get.return_value = settings
 
-    scalar_results = [3, 1, 18, 2, 1, 1, 5, 2]
+    scalar_results = [
+        3,
+        1,
+        18,
+        2,
+        1,
+        1,
+        5,
+        2,
+        # v3 metrics
+        4,
+        40,
+        2,
+        10,
+        5,
+        1,
+        0,
+        0,
+        datetime(2026, 7, 8, 12, 0, tzinfo=timezone.utc),
+    ]
     db.scalar.side_effect = scalar_results
 
     news_sources = [[{"title": "a"}], [{"title": "b"}, {"title": "c"}]]
@@ -54,6 +73,10 @@ def test_get_evidence_aggregates_counts(admin_client: TestClient):
         assert data["feedback_count"] == 5
         assert data["news_articles_analyzed"] == 3
         assert len(data["feedback_recent"]) == 1
+        assert data["v3_active_portfolios"] == 4
+        assert data["v3_total_positions"] == 40
+        assert data["v3_snapshots_today"] == 2
+        assert data["v3_digest_sent_today"] == 1
     finally:
         app.dependency_overrides.clear()
 

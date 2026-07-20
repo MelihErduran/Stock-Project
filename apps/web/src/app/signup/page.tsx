@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, Suspense, useState } from "react";
 
 import { signup } from "@/lib/api";
 
-export default function SignupPage() {
+function SignupForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get("next") ?? "/v3/onboarding";
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,7 +23,7 @@ export default function SignupPage() {
     setError(null);
     try {
       await signup({ name, email, password });
-      router.push("/onboarding");
+      router.push(nextPath.startsWith("/") ? nextPath : "/v3/onboarding");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Signup failed");
@@ -38,7 +41,7 @@ export default function SignupPage() {
         Create your account
       </h1>
       <p className="mt-2 text-sm text-zinc-500">
-        Start with a custom watchlist and explainable research alerts.
+        Upload your positions and get a daily multi-horizon research brief.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-4">
@@ -87,7 +90,7 @@ export default function SignupPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-60"
+          className="w-full rounded-lg bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
         >
           {loading ? "Creating account…" : "Sign up"}
         </button>
@@ -95,10 +98,27 @@ export default function SignupPage() {
 
       <p className="mt-6 text-center text-sm text-zinc-500">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-emerald-600 underline">
+        <Link
+          href={`/login?next=${encodeURIComponent(nextPath)}`}
+          className="font-medium text-teal-800 underline"
+        >
           Sign in
         </Link>
       </p>
     </div>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="px-6 py-16 text-center text-sm text-zinc-500">
+          Loading…
+        </div>
+      }
+    >
+      <SignupForm />
+    </Suspense>
   );
 }

@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API tests + migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: signalos
+          POSTGRES_PASSWORD: signalos
+          POSTGRES_DB: signalos
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U signalos -d signalos"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://signalos:signalos@localhost:5433/signalos
+      SESSION_SECRET: ci-session-secret-at-least-32-bytes-long
+      ENVIRONMENT: test
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ../agents
+          python -m pip install -e ".[dev]"
+      - name: Alembic upgrade head
+        run: alembic upgrade head
+      - name: Alembic check (heads)
+        run: alembic heads
+      - name: Pytest
+        run: python -m pytest -q --tb=short
+      - name: Postgres integration smoke
+        run: python -m pytest -q --tb=short tests/test_postgres_integration.py
+        env:
+          RUN_POSTGRES_INTEGRATION: "1"
+
+  web:
+    name: Web lint + build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+
+  playwright-smoke:
+    name: Playwright public smoke
+    runs-on: ubuntu-latest
+    needs: [web]
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build web
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+      - name: Start API stub + web + smoke
+        run: |
+          python3 - <<'PY' &
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          import json
+          class H(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  body = b'{"status":"ok"}' if self.path.startswith("/health") else b"{}"
+                  if self.path.startswith("/v3/demo"):
+                      body = json.dumps({
+                          "portfolio": {"id": "d", "name": "Demo", "timezone": "UTC", "position_count": 0},
+                          "snapshot": {
+                              "id": "s", "portfolio_id": "d", "snapshot_date": "2026-07-16",
+                              "revision": 1, "evaluated_at": "2026-07-16T12:00:00Z",
+                              "status": "done", "phase": "done", "positions_total": 0,
+                              "positions_done": 0, "total_value": "0", "day_pnl": "0",
+                              "day_pnl_pct": "0", "total_unrealized_pnl": "0",
+                              "total_unrealized_pct": "0", "metrics_json": {"flags": [], "positions": []},
+                              "portfolio_agent_json": None, "effective_agent_mode": "demo",
+                              "cache_hits": 0, "cache_misses": 0, "error": None,
+                              "position_evaluations": []
+                          },
+                          "history": []
+                      }).encode()
+                  self.send_response(200)
+                  self.send_header("Content-Type", "application/json")
+                  self.send_header("Access-Control-Allow-Origin", "*")
+                  self.end_headers()
+                  self.wfile.write(body)
+              def log_message(self, *a): pass
+          HTTPServer(("127.0.0.1", 8000), H).serve_forever()
+          PY
+          npm run start -- --hostname 127.0.0.1 --port 3000 &
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:3000 >/dev/null && break
+            sleep 1
+          done
+          npx playwright test
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:8000

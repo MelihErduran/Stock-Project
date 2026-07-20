@@ -13,6 +13,9 @@ from app.models.user import User
 from app.schemas.portfolio import (
     BulkPositionsRequest,
     BulkPositionsResponse,
+    DigestFailureItem,
+    DigestFailuresResponse,
+    DigestPreviewResponse,
     PortfolioCreate,
     PortfolioDetailResponse,
     PortfolioSummaryResponse,
@@ -25,9 +28,14 @@ from app.schemas.portfolio import (
 from app.services.bulk_positions import apply_bulk_positions, bulk_inputs_to_parsed
 from app.services.csv_positions import parse_positions_csv
 from app.services.entitlements import get_entitlements
+from app.services.morning_digest import (
+    list_recent_digest_failures,
+    preview_morning_digest,
+)
 
 
 router = APIRouter(prefix="/v3/portfolios", tags=["v3-portfolios"])
+digest_router = APIRouter(prefix="/v3", tags=["v3-digest"])
 
 
 def _ensure_portfolio_capacity(db: Session, user: User) -> None:
@@ -72,6 +80,20 @@ def _gate_digest(user: User, enabled: bool) -> bool:
             detail="Email digest requires Personal or Investor plan.",
         )
     return enabled
+
+
+def _gate_weight_preset(user: User, preset: str) -> str:
+    ents = get_entitlements(user.plan)
+    normalized = preset.strip().lower()
+    if normalized != "balanced" and not ents.weight_presets_allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Weight presets other than 'balanced' require Personal or "
+                "Investor plan."
+            ),
+        )
+    return normalized
 
 
 def _get_owned_portfolio(
@@ -168,7 +190,7 @@ def create_portfolio(
         user_id=user.id,
         name=payload.name,
         timezone=payload.timezone,
-        weight_preset=payload.weight_preset,
+        weight_preset=_gate_weight_preset(user, payload.weight_preset),
         email_digest_enabled=digest,
         email_digest_hour=payload.email_digest_hour,
     )
@@ -226,7 +248,7 @@ def update_portfolio(
     )
     portfolio.name = payload.name
     portfolio.timezone = payload.timezone
-    portfolio.weight_preset = payload.weight_preset
+    portfolio.weight_preset = _gate_weight_preset(user, payload.weight_preset)
     portfolio.email_digest_enabled = _gate_digest(user, payload.email_digest_enabled)
     portfolio.email_digest_hour = payload.email_digest_hour
     try:
@@ -456,3 +478,54 @@ def delete_position(
     )
     db.delete(position)
     db.commit()
+
+
+@router.get(
+    "/{portfolio_id}/digest/preview",
+    response_model=DigestPreviewResponse,
+)
+def preview_digest(
+    portfolio_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DigestPreviewResponse:
+    """Today's would-be morning email (no send)."""
+    portfolio = _get_owned_portfolio(
+        db, portfolio_id=portfolio_id, user_id=user.id, with_positions=True
+    )
+    content = preview_morning_digest(db, portfolio=portfolio)
+    if content is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No completed snapshot available to preview a digest.",
+        )
+    return DigestPreviewResponse(
+        subject=content.subject,
+        text_body=content.text_body,
+        html_body=content.html_body,
+        portfolio_id=content.portfolio_id,
+        snapshot_id=content.snapshot_id,
+        local_date=content.local_date,
+        idempotency_key=content.idempotency_key,
+    )
+
+
+@digest_router.get("/digest-failures", response_model=DigestFailuresResponse)
+def digest_failures(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DigestFailuresResponse:
+    alerts = list_recent_digest_failures(db, user_id=user.id)
+    return DigestFailuresResponse(
+        items=[
+            DigestFailureItem(
+                id=alert.id,
+                portfolio_id=alert.portfolio_id,
+                subject=alert.subject,
+                error_message=alert.error_message,
+                attempt_count=int(alert.attempt_count or 0),
+                created_at=alert.created_at,
+            )
+            for alert in alerts
+        ]
+    )

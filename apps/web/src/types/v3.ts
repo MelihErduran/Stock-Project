@@ -261,3 +261,47 @@ export type V3SnapshotStatus = {
   revision: number;
   snapshot_date: string;
 };
+
+export type V3DigestPreview = {
+  subject: string;
+  text_body: string;
+  html_body: string;
+  portfolio_id: string;
+  snapshot_id: string;
+  local_date: string;
+  idempotency_key: string;
+};
+
+export type V3DigestFailure = {
+  id: string;
+  portfolio_id: string | null;
+  subject: string;
+  error_message: string | null;
+  attempt_count: number;
+  created_at: string;
+};
+
+export type V3Entitlements = {
+  plan: string;
+  max_portfolios: number;
+  max_positions_per_portfolio: number;
+  daily_manual_refreshes: number;
+  email_digest_allowed: boolean;
+  live_agents: boolean;
+  priority_queue: boolean;
+  weight_presets_allowed: boolean;
+  refresh_used: number;
+  refresh_limit: number;
+  refresh_remaining: number;
+  quota_date: string;
+};
+
+export type V3DemoResponse = {
+  portfolio: {
+    id: string;
+    name: string;
+    timezone: string;
+    position_count: number;
+  };
+  snapshot: V3SnapshotDetail;
+};

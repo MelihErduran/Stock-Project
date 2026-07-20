@@ -27,7 +27,12 @@ function LoginForm() {
     setError(null);
     try {
       const user = await login({ email, password });
-      router.push(user.onboarding_completed ? nextPath : "/onboarding");
+      const destination = user.onboarding_completed
+        ? nextPath
+        : nextPath.startsWith("/v3")
+          ? nextPath
+          : "/v3/onboarding";
+      router.push(destination);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");

@@ -4,12 +4,16 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  fetchV3DigestFailures,
+  fetchV3Entitlements,
   fetchV3LatestSnapshot,
   fetchV3SnapshotStatus,
   fetchV3Snapshots,
   refreshV3Portfolio,
 } from "@/lib/api";
 import type {
+  V3DigestFailure,
+  V3Entitlements,
   V3PortfolioSummary,
   V3SnapshotDetail,
   V3SnapshotSummary,
@@ -66,6 +70,29 @@ export function V3Dashboard({ portfolios }: Props) {
 
   const [sort, setSort] = useState<SortKey>("attention");
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [digestFailures, setDigestFailures] = useState<V3DigestFailure[]>([]);
+  const [entitlements, setEntitlements] = useState<V3Entitlements | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchV3DigestFailures()
+      .then((items) => {
+        if (!cancelled) setDigestFailures(items);
+      })
+      .catch(() => {
+        if (!cancelled) setDigestFailures([]);
+      });
+    void fetchV3Entitlements()
+      .then((ents) => {
+        if (!cancelled) setEntitlements(ents);
+      })
+      .catch(() => {
+        if (!cancelled) setEntitlements(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadSnapshot = useCallback(async (id: string) => {
     setLoading(true);
@@ -115,6 +142,12 @@ export function V3Dashboard({ portfolios }: Props) {
 
   const handleRefresh = useCallback(async () => {
     if (!portfolioId || refreshing) return;
+    if (entitlements && entitlements.refresh_remaining === 0) {
+      setRefreshError(
+        "Daily refresh limit reached. Nightly evaluation still runs; upgrade for more on-demand refreshes.",
+      );
+      return;
+    }
     setRefreshing(true);
     setRefreshError(null);
     setProgress(null);
@@ -130,6 +163,9 @@ export function V3Dashboard({ portfolios }: Props) {
           if (status.status !== "running") {
             stopPolling();
             await loadSnapshot(portfolioId);
+            void fetchV3Entitlements()
+              .then(setEntitlements)
+              .catch(() => undefined);
             if (status.status === "failed") {
               setRefreshError(status.error ?? "Evaluation failed");
             }
@@ -144,8 +180,11 @@ export function V3Dashboard({ portfolios }: Props) {
       setRefreshError(
         parseQuotaError(err instanceof Error ? err.message : ""),
       );
+      void fetchV3Entitlements()
+        .then(setEntitlements)
+        .catch(() => undefined);
     }
-  }, [portfolioId, refreshing, stopPolling, loadSnapshot]);
+  }, [portfolioId, refreshing, stopPolling, loadSnapshot, entitlements]);
 
   const sortedEvaluations = useMemo(() => {
     if (!snapshot) return [];
@@ -199,16 +238,27 @@ export function V3Dashboard({ portfolios }: Props) {
           Create a portfolio and add your positions (ticker, shares, cost
           basis) to get a daily multi-horizon read on everything you own.
         </p>
-        <p className="mt-4 text-xs text-zinc-400">
-          Use POST /v3/portfolios or the upcoming onboarding flow to create
-          one.
-        </p>
+        <Link
+          href="/v3/onboarding"
+          className="mt-5 inline-block rounded-lg bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
+        >
+          Start onboarding
+        </Link>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      {digestFailures.length > 0 ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+          Morning digest delivery failed for {digestFailures.length} recent
+          attempt
+          {digestFailures.length === 1 ? "" : "s"}. Latest:{" "}
+          {digestFailures[0]?.error_message ?? "unknown error"}. We retry once
+          automatically; check SMTP settings if this persists.
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <label
@@ -286,11 +336,20 @@ export function V3Dashboard({ portfolios }: Props) {
           <button
             type="button"
             onClick={handleRefresh}
-            disabled={refreshing}
+            disabled={
+              refreshing ||
+              (entitlements !== null && entitlements.refresh_remaining === 0)
+            }
             className="mt-5 rounded-lg bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
           >
             {refreshing ? "Evaluating…" : "Evaluate portfolio"}
           </button>
+          {entitlements ? (
+            <p className="mt-2 text-xs text-zinc-500">
+              {entitlements.refresh_remaining} of {entitlements.refresh_limit}{" "}
+              refreshes left today
+            </p>
+          ) : null}
           {refreshError ? (
             <p className="mt-3 text-xs text-red-500">{refreshError}</p>
           ) : null}
@@ -303,6 +362,8 @@ export function V3Dashboard({ portfolios }: Props) {
             onRefresh={handleRefresh}
             refreshing={refreshing}
             refreshError={refreshError}
+            refreshRemaining={entitlements?.refresh_remaining}
+            refreshLimit={entitlements?.refresh_limit}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3">

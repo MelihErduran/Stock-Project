@@ -32,6 +32,16 @@ class EvidenceResponse(BaseModel):
     feedback_count: int
     feedback_recent: list[FeedbackItem]
     agent_runs_by_day: list[AgentRunsByDay]
+    # v3 portfolio metrics (§14.5)
+    v3_active_portfolios: int = 0
+    v3_total_positions: int = 0
+    v3_snapshots_today: int = 0
+    v3_cache_hits_today: int = 0
+    v3_cache_misses_today: int = 0
+    v3_digest_sent_today: int = 0
+    v3_digest_failed_today: int = 0
+    v3_position_eval_failures_today: int = 0
+    v3_last_successful_snapshot_at: datetime | None = None
 
 
 class EvidenceSettingsUpdate(BaseModel):

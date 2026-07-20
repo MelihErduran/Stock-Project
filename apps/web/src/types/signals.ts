@@ -164,6 +164,15 @@ export type Evidence = {
   feedback_count: number;
   feedback_recent: FeedbackItem[];
   agent_runs_by_day: AgentRunsByDay[];
+  v3_active_portfolios?: number;
+  v3_total_positions?: number;
+  v3_snapshots_today?: number;
+  v3_cache_hits_today?: number;
+  v3_cache_misses_today?: number;
+  v3_digest_sent_today?: number;
+  v3_digest_failed_today?: number;
+  v3_position_eval_failures_today?: number;
+  v3_last_successful_snapshot_at?: string | null;
 };
 
 export type EvidenceSettingsResponse = {

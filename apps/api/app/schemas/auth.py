@@ -31,3 +31,15 @@ class OnboardingRequest(BaseModel):
     role: str = Field(pattern=r"^(retail_trader|educator)$")
     plan: str = Field(default="free", pattern=r"^(free|beta|creator)$")
     tickers: list[str] = Field(min_length=1, max_length=10)
+
+
+class V3OnboardingRequest(BaseModel):
+    """Portfolio-first onboarding — no watchlist tickers required."""
+
+    role: str = Field(
+        pattern=r"^(retail_trader|long_term_holder|investment_club)$"
+    )
+    plan: str = Field(
+        default="free",
+        pattern=r"^(free|personal|investor|beta|creator)$",
+    )

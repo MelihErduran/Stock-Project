@@ -8,6 +8,11 @@ const PROTECTED_PREFIXES = [
   "/signals",
   "/admin",
   "/evidence",
+  "/v3/dashboard",
+  "/v3/onboarding",
+  "/v3/portfolios",
+  "/v3/positions",
+  "/v3/admin",
 ];
 
 export function middleware(request: NextRequest) {
@@ -32,11 +37,24 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/dashboard",
     "/dashboard/:path*",
+    "/onboarding",
     "/onboarding/:path*",
+    "/paper-trades",
     "/paper-trades/:path*",
+    "/signals",
     "/signals/:path*",
+    "/admin",
     "/admin/:path*",
+    "/evidence",
     "/evidence/:path*",
+    "/v3/dashboard",
+    "/v3/dashboard/:path*",
+    "/v3/onboarding",
+    "/v3/onboarding/:path*",
+    "/v3/portfolios/:path*",
+    "/v3/positions/:path*",
+    "/v3/admin/:path*",
   ],
 };
