@@ -22,6 +22,7 @@ from app.schemas.snapshot import (
     SnapshotSummaryResponse,
 )
 from app.services.portfolio_evaluator import (
+    cancel_portfolio_refresh,
     enqueue_portfolio_refresh,
     process_evaluation_job,
 )
@@ -91,7 +92,9 @@ def refresh_portfolio(
         db, portfolio_id=portfolio_id, user_id=user.id, with_positions=True
     )
     try:
-        consume_manual_refresh(db, user_id=user.id, plan=user.plan)
+        consume_manual_refresh(
+            db, user_id=user.id, plan=user.plan, role=user.role
+        )
     except QuotaExceeded as exc:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -191,6 +194,39 @@ def get_snapshot_status(
     db: Session = Depends(get_db),
 ) -> SnapshotStatusResponse:
     snapshot = _get_owned_snapshot(db, snapshot_id=snapshot_id, user_id=user.id)
+    return SnapshotStatusResponse(
+        snapshot_id=snapshot.id,
+        status=snapshot.status,
+        phase=snapshot.phase,
+        positions_total=snapshot.positions_total,
+        positions_done=snapshot.positions_done,
+        cache_hits=snapshot.cache_hits,
+        cache_misses=snapshot.cache_misses,
+        error=snapshot.error,
+        revision=snapshot.revision,
+        snapshot_date=snapshot.snapshot_date,
+    )
+
+
+@router.post(
+    "/v3/snapshots/{snapshot_id}/cancel",
+    response_model=SnapshotStatusResponse,
+)
+def cancel_snapshot(
+    snapshot_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SnapshotStatusResponse:
+    snapshot = _get_owned_snapshot(
+        db, snapshot_id=snapshot_id, user_id=user.id, with_evaluations=True
+    )
+    try:
+        snapshot = cancel_portfolio_refresh(db, snapshot=snapshot)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
     return SnapshotStatusResponse(
         snapshot_id=snapshot.id,
         status=snapshot.status,

@@ -17,6 +17,7 @@ import {
   biasLabel,
   biasStyle,
   flagLabel,
+  formatFusionScore,
   formatMoney,
   formatPct,
   pnlColor,
@@ -53,6 +54,7 @@ function HorizonBlock({
   fusion: V3FusionJson | null;
 }) {
   const conf = confidence ? Math.round(Number(confidence) * 100) : null;
+  const scoreLabel = formatFusionScore(fusion?.final_score);
   return (
     <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
       <div className="flex items-center justify-between gap-2">
@@ -61,6 +63,7 @@ function HorizonBlock({
         </p>
         <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${biasStyle(bias)}`}>
           {biasLabel(bias)}
+          {scoreLabel ? ` · ${scoreLabel}` : ""}
           {conf !== null ? ` · ${conf}%` : ""}
         </span>
       </div>

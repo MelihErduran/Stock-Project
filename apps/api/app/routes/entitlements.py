@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies.auth import get_current_user
 from app.models.user import User
-from app.services.entitlements import get_entitlements
+from app.services.entitlements import PLAN_ADMIN, get_entitlements
 from app.services.refresh_quota import get_quota_status
 
 router = APIRouter(prefix="/v3", tags=["v3-entitlements"])
@@ -29,6 +29,7 @@ class EntitlementsResponse(BaseModel):
     refresh_used: int
     refresh_limit: int
     refresh_remaining: int
+    refresh_unlimited: bool
     quota_date: date
 
 
@@ -37,8 +38,9 @@ def my_entitlements(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EntitlementsResponse:
-    ents = get_entitlements(user.plan)
-    quota = get_quota_status(db, user_id=user.id, plan=user.plan)
+    ents = get_entitlements(user.plan, role=user.role)
+    quota = get_quota_status(db, user_id=user.id, plan=user.plan, role=user.role)
+    unlimited = ents.plan == PLAN_ADMIN
     return EntitlementsResponse(
         plan=ents.plan,
         max_portfolios=ents.max_portfolios,
@@ -51,5 +53,6 @@ def my_entitlements(
         refresh_used=quota.used,
         refresh_limit=quota.limit,
         refresh_remaining=max(0, quota.limit - quota.used),
+        refresh_unlimited=unlimited,
         quota_date=quota.quota_date,
     )

@@ -44,19 +44,22 @@ def test_balanced_horizon_weights_match_spec():
 def test_v3_label_translation():
     assert v3_bias_from_score(70) == "strong_bullish"
     assert v3_bias_from_score(35) == "bullish"
+    assert v3_bias_from_score(15) == "lean_bullish"
     assert v3_bias_from_score(0) == "neutral"
+    assert v3_bias_from_score(-15) == "lean_bearish"
     assert v3_bias_from_score(-35) == "bearish"
     assert v3_bias_from_score(-70) == "strong_bearish"
 
+    # Bias follows final_score, not the legacy cautious_* label.
     fusion = FusionResult(
-        final_score=50,
+        final_score=22,
         signal_label="cautious_bullish",
         confidence=0.7,
         explanation="x",
         risk_level="medium",
         invalidation_condition="y",
     )
-    assert to_v3_bias(fusion) == "bullish"
+    assert to_v3_bias(fusion) == "lean_bullish"
 
     no_trade = FusionResult(
         final_score=10,
@@ -68,6 +71,18 @@ def test_v3_label_translation():
         recommended_mode="watch_only",
     )
     assert to_v3_bias(no_trade) == "high_risk_watch"
+
+
+def test_horizon_scores_map_to_distinct_lean_bands():
+    """Typical weight-driven spreads should not all collapse to neutral."""
+    assert v3_bias_from_score(32) == "lean_bullish"
+    assert v3_bias_from_score(15) == "lean_bullish"
+    assert v3_bias_from_score(-8) == "neutral"
+    assert [v3_bias_from_score(s) for s in (54, 39, 26)] == [
+        "bullish",
+        "bullish",
+        "lean_bullish",
+    ]
 
 
 def test_fuse_multi_horizon_reuses_upstream_and_varies_by_weights():

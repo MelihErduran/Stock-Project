@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  cancelV3Snapshot,
   fetchV3DigestFailures,
   fetchV3Entitlements,
   fetchV3LatestSnapshot,
@@ -33,6 +34,31 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
 ];
 
 const POLL_INTERVAL_MS = 2500;
+const ACTIVE_REFRESH_KEY = "signalos:v3-active-refresh";
+
+type ActiveRefresh = { portfolioId: string; snapshotId: string };
+
+function readActiveRefresh(): ActiveRefresh | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(ACTIVE_REFRESH_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveRefresh;
+    if (!parsed?.portfolioId || !parsed?.snapshotId) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeActiveRefresh(value: ActiveRefresh | null) {
+  if (typeof window === "undefined") return;
+  if (!value) {
+    window.sessionStorage.removeItem(ACTIVE_REFRESH_KEY);
+    return;
+  }
+  window.sessionStorage.setItem(ACTIVE_REFRESH_KEY, JSON.stringify(value));
+}
 
 function parseQuotaError(message: string): string {
   try {
@@ -46,6 +72,19 @@ function parseQuotaError(message: string): string {
     // fall through to raw message
   }
   return message || "Refresh failed";
+}
+
+function findRunningSnapshotId(
+  detail: V3SnapshotDetail | null,
+  snaps: V3SnapshotSummary[],
+  stored: ActiveRefresh | null,
+  portfolioId: string,
+): string | null {
+  if (detail?.status === "running") return detail.id;
+  const fromHistory = snaps.find((s) => s.status === "running");
+  if (fromHistory) return fromHistory.id;
+  if (stored && stored.portfolioId === portfolioId) return stored.snapshotId;
+  return null;
 }
 
 type Props = {
@@ -63,15 +102,22 @@ export function V3Dashboard({ portfolios }: Props) {
   const [noSnapshotYet, setNoSnapshotYet] = useState(false);
 
   const [refreshing, setRefreshing] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(
     null,
   );
+  const [activeSnapshotId, setActiveSnapshotId] = useState<string | null>(null);
 
   const [sort, setSort] = useState<SortKey>("attention");
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const portfolioIdRef = useRef(portfolioId);
   const [digestFailures, setDigestFailures] = useState<V3DigestFailure[]>([]);
   const [entitlements, setEntitlements] = useState<V3Entitlements | null>(null);
+
+  useEffect(() => {
+    portfolioIdRef.current = portfolioId;
+  }, [portfolioId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -94,6 +140,22 @@ export function V3Dashboard({ portfolios }: Props) {
     };
   }, []);
 
+  const clearPolling = useCallback(() => {
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  }, []);
+
+  const finishRefreshing = useCallback(() => {
+    clearPolling();
+    writeActiveRefresh(null);
+    setRefreshing(false);
+    setStopping(false);
+    setProgress(null);
+    setActiveSnapshotId(null);
+  }, [clearPolling]);
+
   const loadSnapshot = useCallback(async (id: string) => {
     setLoading(true);
     setLoadError(null);
@@ -105,6 +167,7 @@ export function V3Dashboard({ portfolios }: Props) {
       ]);
       setSnapshot(detail);
       setHistory(snaps);
+      return { detail, snaps };
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to load";
       if (message.includes("Not found") || message.includes("404")) {
@@ -114,35 +177,139 @@ export function V3Dashboard({ portfolios }: Props) {
       } else {
         setLoadError(message);
       }
+      return null;
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const startPolling = useCallback(
+    (snapshotId: string, portfolio: string) => {
+      clearPolling();
+      writeActiveRefresh({ portfolioId: portfolio, snapshotId });
+      setActiveSnapshotId(snapshotId);
+      setRefreshing(true);
+
+      const tick = async () => {
+        try {
+          const status = await fetchV3SnapshotStatus(snapshotId);
+          setProgress({
+            done: status.positions_done,
+            total: status.positions_total,
+          });
+          if (status.status === "running") return;
+
+          finishRefreshing();
+          if (portfolioIdRef.current === portfolio) {
+            await loadSnapshot(portfolio);
+          }
+          void fetchV3Entitlements()
+            .then(setEntitlements)
+            .catch(() => undefined);
+          if (status.status === "failed") {
+            setRefreshError(status.error ?? "Evaluation failed");
+          } else {
+            setRefreshError(null);
+          }
+        } catch {
+          finishRefreshing();
+          setRefreshError("Lost connection while polling evaluation status");
+        }
+      };
+
+      // Immediate status check so reload shows progress without waiting 2.5s.
+      void tick();
+      pollRef.current = setInterval(() => {
+        void tick();
+      }, POLL_INTERVAL_MS);
+    },
+    [clearPolling, finishRefreshing, loadSnapshot],
+  );
+
+  // Resume any in-flight evaluation after reload / remount.
   useEffect(() => {
     if (!portfolioId) return;
-    // Defer to avoid synchronous setState inside the effect body.
-    const timer = setTimeout(() => {
-      void loadSnapshot(portfolioId);
-    }, 0);
-    return () => {
-      clearTimeout(timer);
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, [portfolioId, loadSnapshot]);
+    let cancelled = false;
 
-  const stopPolling = useCallback(() => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-    setRefreshing(false);
-    setProgress(null);
-  }, []);
+    const resume = async () => {
+      const stored = readActiveRefresh();
+      if (stored?.portfolioId === portfolioId) {
+        // Optimistic UI while we confirm with the API.
+        setRefreshing(true);
+        setActiveSnapshotId(stored.snapshotId);
+      }
+
+      const loaded = await loadSnapshot(portfolioId);
+      if (cancelled) return;
+
+      let runningId = findRunningSnapshotId(
+        loaded?.detail ?? null,
+        loaded?.snaps ?? [],
+        stored,
+        portfolioId,
+      );
+
+      if (runningId && stored?.snapshotId === runningId) {
+        // Confirm stored id is still running (may have finished during reload).
+        try {
+          const status = await fetchV3SnapshotStatus(runningId);
+          if (cancelled) return;
+          if (status.status !== "running") {
+            writeActiveRefresh(null);
+            setRefreshing(false);
+            setActiveSnapshotId(null);
+            setProgress(null);
+            return;
+          }
+          setProgress({
+            done: status.positions_done,
+            total: status.positions_total,
+          });
+        } catch {
+          if (cancelled) return;
+          writeActiveRefresh(null);
+          setRefreshing(false);
+          setActiveSnapshotId(null);
+          runningId = null;
+        }
+      }
+
+      if (cancelled) return;
+
+      if (runningId) {
+        const fromHistory = loaded?.snaps.find((s) => s.id === runningId);
+        if (fromHistory) {
+          setProgress({
+            done: fromHistory.positions_done,
+            total: fromHistory.positions_total,
+          });
+        }
+        startPolling(runningId, portfolioId);
+      } else if (stored?.portfolioId === portfolioId) {
+        writeActiveRefresh(null);
+        setRefreshing(false);
+        setActiveSnapshotId(null);
+        setProgress(null);
+      }
+    };
+
+    void resume();
+
+    return () => {
+      cancelled = true;
+      // Only stop the interval — do not clear refreshing/sessionStorage.
+      // Full page reload remounts fresh; Strict Mode cleanup must not wipe UI.
+      clearPolling();
+    };
+  }, [portfolioId, loadSnapshot, startPolling, clearPolling]);
 
   const handleRefresh = useCallback(async () => {
     if (!portfolioId || refreshing) return;
-    if (entitlements && entitlements.refresh_remaining === 0) {
+    if (
+      entitlements &&
+      !entitlements.refresh_unlimited &&
+      entitlements.refresh_remaining === 0
+    ) {
       setRefreshError(
         "Daily refresh limit reached. Nightly evaluation still runs; upgrade for more on-demand refreshes.",
       );
@@ -153,30 +320,10 @@ export function V3Dashboard({ portfolios }: Props) {
     setProgress(null);
     try {
       const accepted = await refreshV3Portfolio(portfolioId);
-      pollRef.current = setInterval(async () => {
-        try {
-          const status = await fetchV3SnapshotStatus(accepted.snapshot_id);
-          setProgress({
-            done: status.positions_done,
-            total: status.positions_total,
-          });
-          if (status.status !== "running") {
-            stopPolling();
-            await loadSnapshot(portfolioId);
-            void fetchV3Entitlements()
-              .then(setEntitlements)
-              .catch(() => undefined);
-            if (status.status === "failed") {
-              setRefreshError(status.error ?? "Evaluation failed");
-            }
-          }
-        } catch {
-          stopPolling();
-          setRefreshError("Lost connection while polling evaluation status");
-        }
-      }, POLL_INTERVAL_MS);
+      setProgress({ done: 0, total: 0 });
+      startPolling(accepted.snapshot_id, portfolioId);
     } catch (err) {
-      setRefreshing(false);
+      finishRefreshing();
       setRefreshError(
         parseQuotaError(err instanceof Error ? err.message : ""),
       );
@@ -184,7 +331,31 @@ export function V3Dashboard({ portfolios }: Props) {
         .then(setEntitlements)
         .catch(() => undefined);
     }
-  }, [portfolioId, refreshing, stopPolling, loadSnapshot, entitlements]);
+  }, [
+    portfolioId,
+    refreshing,
+    startPolling,
+    finishRefreshing,
+    entitlements,
+  ]);
+
+  const handleStop = useCallback(async () => {
+    if (!activeSnapshotId || stopping) return;
+    setStopping(true);
+    setRefreshError(null);
+    try {
+      await cancelV3Snapshot(activeSnapshotId);
+      finishRefreshing();
+      if (portfolioId) {
+        await loadSnapshot(portfolioId);
+      }
+    } catch (err) {
+      setStopping(false);
+      setRefreshError(
+        err instanceof Error ? err.message : "Could not stop evaluation",
+      );
+    }
+  }, [activeSnapshotId, stopping, finishRefreshing, portfolioId, loadSnapshot]);
 
   const sortedEvaluations = useMemo(() => {
     if (!snapshot) return [];
@@ -297,14 +468,26 @@ export function V3Dashboard({ portfolios }: Props) {
           ) : null}
         </div>
 
-        {refreshing && progress ? (
-          <p className="text-sm text-zinc-500">
-            Evaluating {progress.done}/{progress.total} positions…
-          </p>
+        {refreshing ? (
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-zinc-500">
+              {progress
+                ? `Evaluating ${progress.done}/${progress.total} positions…`
+                : "Evaluation running…"}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleStop()}
+              disabled={stopping || !activeSnapshotId}
+              className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            >
+              {stopping ? "Stopping…" : "Stop"}
+            </button>
+          </div>
         ) : null}
       </div>
 
-      {loading ? (
+      {loading && !refreshing ? (
         <div className="rounded-2xl border border-zinc-200 bg-white px-6 py-16 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
           Loading latest snapshot…
         </div>
@@ -333,21 +516,41 @@ export function V3Dashboard({ portfolios }: Props) {
             Run the first evaluation to get a per-position multi-horizon read
             and the portfolio-level risk summary.
           </p>
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={
-              refreshing ||
-              (entitlements !== null && entitlements.refresh_remaining === 0)
-            }
-            className="mt-5 rounded-lg bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            {refreshing ? "Evaluating…" : "Evaluate portfolio"}
-          </button>
+          <div className="mt-5 flex items-center justify-center gap-2">
+            {refreshing ? (
+              <button
+                type="button"
+                onClick={() => void handleStop()}
+                disabled={stopping || !activeSnapshotId}
+                className="rounded-lg border border-zinc-300 bg-white px-5 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              >
+                {stopping ? "Stopping…" : "Stop"}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={
+                refreshing ||
+                (entitlements !== null &&
+                  !entitlements.refresh_unlimited &&
+                  entitlements.refresh_remaining === 0)
+              }
+              className="rounded-lg bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              {refreshing ? "Evaluating…" : "Evaluate portfolio"}
+            </button>
+          </div>
+          {refreshing && progress ? (
+            <p className="mt-2 text-xs text-zinc-500">
+              Evaluating {progress.done}/{progress.total} positions…
+            </p>
+          ) : null}
           {entitlements ? (
             <p className="mt-2 text-xs text-zinc-500">
-              {entitlements.refresh_remaining} of {entitlements.refresh_limit}{" "}
-              refreshes left today
+              {entitlements.refresh_unlimited
+                ? "Unlimited refreshes"
+                : `${entitlements.refresh_remaining} of ${entitlements.refresh_limit} refreshes left today`}
             </p>
           ) : null}
           {refreshError ? (
@@ -360,10 +563,13 @@ export function V3Dashboard({ portfolios }: Props) {
             snapshot={snapshot}
             history={history}
             onRefresh={handleRefresh}
+            onStop={() => void handleStop()}
             refreshing={refreshing}
+            stopping={stopping}
             refreshError={refreshError}
             refreshRemaining={entitlements?.refresh_remaining}
             refreshLimit={entitlements?.refresh_limit}
+            refreshUnlimited={entitlements?.refresh_unlimited}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3">

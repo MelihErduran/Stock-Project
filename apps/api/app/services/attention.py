@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-BULLISH = frozenset({"strong_bullish", "bullish"})
-BEARISH = frozenset({"strong_bearish", "bearish"})
+BULLISH = frozenset({"strong_bullish", "bullish", "lean_bullish"})
+BEARISH = frozenset({"strong_bearish", "bearish", "lean_bearish"})
 HORIZONS = ("1d", "5d", "20d")
 
 

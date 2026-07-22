@@ -189,9 +189,10 @@ The current fusion agent produces one `final_score`. For v3 we run three fusions
 | 5d      | 0.30      | 0.20 | 0.15  | 0.15         | 0.20         | Current baseline (matches v1). |
 | 20d    | 0.15      | 0.10 | 0.20  | 0.35         | 0.20         | Fundamentals + regime dominate. |
 
-Each fusion output maps to a `bias`:
+Each fusion output maps to a `bias` from `final_score` (not the LLM signal label):
 
-- `strong_bullish` (score ≥ 70), `bullish` (35–69), `neutral` (−34..34), `bearish` (−69..−35), `strong_bearish` (≤ −70).
+- `strong_bullish` (≥ 70), `bullish` (35–69), `lean_bullish` (15–34), `neutral` (−14..14), `lean_bearish` (−34..−15), `bearish` (−69..−35), `strong_bearish` (≤ −70).
+- Lean bands exist so typical weight-driven score spreads across 1d/5d/20d are visible instead of collapsing into one coarse label.
 - Additional label `high_risk_watch` when the risk agent trips the no-trade rule (still shown, but with a warning banner).
 
 Confidence per horizon is the fusion agent's own confidence, capped by the risk agent per v1's rules.

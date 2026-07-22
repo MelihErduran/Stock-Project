@@ -5,6 +5,7 @@ import {
   biasLabel,
   biasStyle,
   flagLabel,
+  formatFusionScore,
   formatMoney,
   formatPct,
   formatSignedMoney,
@@ -27,11 +28,14 @@ function BiasPill({
   horizon,
   bias,
   confidence,
+  score,
 }: {
   horizon: string;
   bias: string | null;
   confidence: string | null;
+  score?: number | null;
 }) {
+  const scoreLabel = formatFusionScore(score);
   return (
     <div className="min-w-0 flex-1">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
@@ -42,6 +46,9 @@ function BiasPill({
       >
         {biasLabel(bias)}
       </span>
+      {scoreLabel ? (
+        <p className="mt-0.5 text-[10px] tabular-nums text-zinc-400">{scoreLabel}</p>
+      ) : null}
       <ConfidenceBar value={confidence} />
     </div>
   );
@@ -128,16 +135,19 @@ export function PositionCard({ evaluation, metricsRow }: Props) {
           horizon="1D"
           bias={evaluation.bias_1d}
           confidence={evaluation.confidence_1d}
+          score={evaluation.fusion_1d_json?.final_score}
         />
         <BiasPill
           horizon="5D"
           bias={evaluation.bias_5d}
           confidence={evaluation.confidence_5d}
+          score={evaluation.fusion_5d_json?.final_score}
         />
         <BiasPill
           horizon="20D"
           bias={evaluation.bias_20d}
           confidence={evaluation.confidence_20d}
+          score={evaluation.fusion_20d_json?.final_score}
         />
       </div>
 

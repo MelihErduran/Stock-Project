@@ -29,6 +29,7 @@ def test_normalize_legacy_plans():
     assert normalize_plan("creator") == "investor"
     assert normalize_plan("personal_beta") == "personal"
     assert normalize_plan("free") == "free"
+    assert normalize_plan("admin") == "admin"
 
 
 def test_entitlement_limits():

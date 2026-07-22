@@ -19,7 +19,7 @@ from agents.technical_agent import run_technical_agent
 from agents.technical_input import TechnicalSignalInput
 
 # Bump when fusion prompts or horizon weight contracts change.
-MULTI_HORIZON_PROMPT_VERSION = "fusion_v4_horizons_balanced_1"
+MULTI_HORIZON_PROMPT_VERSION = "fusion_v4_horizons_balanced_2"
 
 
 @dataclass
@@ -78,11 +78,13 @@ def run_upstream_pipeline(
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
     llm_provider: str = "gemini",
+    allow_fallback: bool = True,
 ) -> UpstreamPipelineResult:
-    agent_kwargs: dict[str, str | None] = {
+    agent_kwargs: dict[str, object] = {
         "api_key": api_key,
         "model": model,
         "llm_provider": llm_provider,
+        "allow_fallback": allow_fallback,
     }
     bar_time = technical_input.bar_time
     if isinstance(bar_time, datetime) and bar_time.tzinfo is None:
@@ -155,14 +157,18 @@ def fuse_multi_horizon(
     model: str = "gemini-3.5-flash",
     llm_provider: str = "gemini",
     horizon_weights: dict[Horizon, FusionWeights] | None = None,
+    allow_fallback: bool = True,
 ) -> MultiHorizonPipelineResult:
     """Run three fusion passes over one shared upstream agent result."""
     weights = horizon_weights or BALANCED_HORIZON_WEIGHTS
-    agent_kwargs: dict[str, str | None] = {
+    agent_kwargs: dict[str, object] = {
         "api_key": api_key,
         "model": model,
         "llm_provider": llm_provider,
+        "allow_fallback": allow_fallback,
     }
+    from agents.horizon_explanation import apply_horizon_explanations
+
     fusions: dict[Horizon, FusionResult] = {}
     for horizon in ("1d", "5d", "20d"):
         fusions[horizon] = run_fusion_v4(
@@ -172,8 +178,20 @@ def fuse_multi_horizon(
             upstream.fundamentals,
             upstream.risk,
             fusion_weights=weights[horizon],
+            horizon=horizon,
             **agent_kwargs,
         )
+
+    # Always rewrite — LLMs copy one paragraph across horizons; cache can too.
+    fusions = apply_horizon_explanations(
+        fusions,
+        technical=upstream.technical,
+        news=upstream.news,
+        macro=upstream.macro,
+        fundamentals=upstream.fundamentals,
+        risk=upstream.risk,
+        weights=weights,
+    )
 
     return MultiHorizonPipelineResult(
         technical_input=upstream.technical_input,
@@ -201,6 +219,7 @@ def run_multi_horizon_pipeline(
     model: str = "gemini-3.5-flash",
     llm_provider: str = "gemini",
     horizon_weights: dict[Horizon, FusionWeights] | None = None,
+    allow_fallback: bool = True,
 ) -> MultiHorizonPipelineResult:
     upstream = run_upstream_pipeline(
         technical_input,
@@ -211,6 +230,7 @@ def run_multi_horizon_pipeline(
         api_key=api_key,
         model=model,
         llm_provider=llm_provider,
+        allow_fallback=allow_fallback,
     )
     return fuse_multi_horizon(
         upstream,
@@ -218,6 +238,7 @@ def run_multi_horizon_pipeline(
         model=model,
         llm_provider=llm_provider,
         horizon_weights=horizon_weights,
+        allow_fallback=allow_fallback,
     )
 
 
@@ -251,6 +272,7 @@ def run_signal_pipeline(
         upstream.fundamentals,
         upstream.risk,
         fusion_weights=fusion_weights,
+        horizon="5d",
         api_key=api_key,
         model=model,
         llm_provider=llm_provider,

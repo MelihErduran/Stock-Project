@@ -716,7 +716,11 @@ def fallback_fusion_v4(
     risk: RiskAgentOutput,
     *,
     weights: FusionWeights | None = None,
+    horizon: str | None = None,
 ) -> FusionResult:
+    from agents.fusion_weights import Horizon
+    from agents.horizon_explanation import HORIZON_LEADS, compose_horizon_explanation
+
     w = weights or FusionWeights()
     base = (
         w.technical * technical.score
@@ -726,15 +730,28 @@ def fallback_fusion_v4(
     )
     final_score = max(-100, min(100, round(base - w.risk_penalty * risk.risk_penalty)))
 
-    parts = [technical.summary]
-    if news.summary and news.confidence > 0:
-        parts.append(news.summary)
-    if macro.summary:
-        parts.append(macro.summary)
-    if fundamentals.summary:
-        parts.append(fundamentals.summary)
-    if risk.risk_note:
-        parts.append(risk.risk_note)
+    resolved: Horizon | None = horizon if horizon in HORIZON_LEADS else None
+    if resolved is not None:
+        explanation = compose_horizon_explanation(
+            technical,
+            news,
+            macro,
+            fundamentals,
+            risk,
+            horizon=resolved,
+            weights=w,
+        )
+    else:
+        parts = [technical.summary]
+        if news.summary and news.confidence > 0:
+            parts.append(news.summary)
+        if macro.summary:
+            parts.append(macro.summary)
+        if fundamentals.summary:
+            parts.append(fundamentals.summary)
+        if risk.risk_note:
+            parts.append(risk.risk_note)
+        explanation = " ".join(parts).strip()
 
     if risk.no_trade_flag:
         return FusionResult(
@@ -743,7 +760,7 @@ def fallback_fusion_v4(
             confidence=_fusion_confidence_v4(
                 technical, news, macro, fundamentals, risk
             ),
-            explanation=" ".join(parts).strip(),
+            explanation=explanation,
             risk_level="high",
             invalidation_condition=(
                 "Watch only until macro/earnings risk clears or agents realign."
@@ -757,7 +774,7 @@ def fallback_fusion_v4(
         confidence=_fusion_confidence_v4(
             technical, news, macro, fundamentals, risk
         ),
-        explanation=" ".join(parts).strip(),
+        explanation=explanation,
         risk_level=_fusion_risk_level_v4(risk),
         invalidation_condition=_invalidation(technical),
         recommended_mode="paper_trade_only",

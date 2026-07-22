@@ -84,6 +84,13 @@ def test_free_plan_gates():
     assert investor.daily_manual_refreshes == 10
     assert investor.max_portfolios == 10
 
+    admin = get_entitlements("free", role="admin")
+    assert admin.live_agents is True
+    assert admin.email_digest_allowed is True
+    assert admin.max_portfolios >= 1_000_000
+    assert admin.daily_manual_refreshes >= 1_000_000
+    assert get_entitlements("admin").plan == "admin"
+
 
 def test_weight_preset_gate_rejects_free():
     from fastapi import HTTPException

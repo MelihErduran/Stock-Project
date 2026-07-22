@@ -147,9 +147,47 @@ def enqueue_portfolio_refresh(
     return snapshot, job
 
 
+def cancel_portfolio_refresh(
+    db: Session,
+    *,
+    snapshot: PortfolioSnapshot,
+) -> PortfolioSnapshot:
+    """Mark a running evaluation as cancelled; the worker stops between positions."""
+    if snapshot.status != "running":
+        raise ValueError(f"snapshot {snapshot.id} is not running (status={snapshot.status})")
+
+    now = datetime.now(timezone.utc)
+    snapshot.status = "cancelled"
+    snapshot.phase = "done"
+    snapshot.error = "Stopped by user"
+    snapshot.evaluated_at = now
+
+    for evaluation in list(snapshot.position_evaluations):
+        if evaluation.status in {"pending", "running"}:
+            evaluation.status = "failed"
+            evaluation.error = "Stopped by user"
+            evaluation.evaluated_at = now
+
+    jobs = db.scalars(
+        select(EvaluationJob).where(
+            EvaluationJob.snapshot_id == snapshot.id,
+            EvaluationJob.status.in_(("queued", "running")),
+        )
+    ).all()
+    for job in jobs:
+        job.status = "cancelled"
+        job.error = "Stopped by user"
+        job.finished_at = now
+
+    db.commit()
+    db.refresh(snapshot)
+    return snapshot
+
+
 def _agent_mode_and_credentials(
     *, live_agents_allowed: bool = True
-) -> tuple[str, str | None, str, str]:
+) -> tuple[str, str | None, str, str, str | None]:
+    """Return (mode, api_key, model, provider, unavailable_reason)."""
     llm_provider = normalize_provider(settings.llm_provider)
     api_key, model, llm_provider = resolve_llm_credentials(
         llm_provider=llm_provider,
@@ -159,15 +197,21 @@ def _agent_mode_and_credentials(
         xai_model=settings.xai_model,
     )
     if not live_agents_allowed:
-        logger.info("plan does not allow live agents — using fallback mode")
-        return "fallback", None, model, llm_provider
-    mode = "live" if api_key else "fallback"
-    if api_key is None:
-        logger.warning(
-            "%s not set — portfolio evaluator using fallback agents",
-            live_api_key_name(llm_provider),
+        reason = (
+            "Live LLM agents require Personal or Investor plan. "
+            "Upgrade to generate research summaries."
         )
-    return mode, api_key, model, llm_provider
+        logger.info("plan does not allow live agents")
+        return "unavailable", None, model, llm_provider, reason
+    if not api_key:
+        key_name = live_api_key_name(llm_provider)
+        reason = (
+            f"{key_name} is not configured on the API. "
+            "Set it in apps/api/.env and restart to generate live research summaries."
+        )
+        logger.warning("%s not set — portfolio evaluator will not use fallback agents", key_name)
+        return "unavailable", None, model, llm_provider, reason
+    return "live", api_key, model, llm_provider, None
 
 
 def _unrealized_pnl_pct(
@@ -245,20 +289,42 @@ def _sanitize_position_evaluation(
 
 
 def _apply_multi_horizon(evaluation: PositionEvaluation, *, result) -> None:
-    evaluation.bias_1d = to_v3_bias(result.fusion_1d, risk=result.risk)
-    evaluation.confidence_1d = Decimal(str(round(result.fusion_1d.confidence, 3)))
-    evaluation.bias_5d = to_v3_bias(result.fusion_5d, risk=result.risk)
-    evaluation.confidence_5d = Decimal(str(round(result.fusion_5d.confidence, 3)))
-    evaluation.bias_20d = to_v3_bias(result.fusion_20d, risk=result.risk)
-    evaluation.confidence_20d = Decimal(str(round(result.fusion_20d.confidence, 3)))
+    from agents.fusion_weights import BALANCED_HORIZON_WEIGHTS
+    from agents.horizon_explanation import apply_horizon_explanations
+
+    # Always rewrite explanations so cache hits / LLM copy-paste can't show
+    # the same paragraph on 1d, 5d, and 20d.
+    fusions = apply_horizon_explanations(
+        {
+            "1d": result.fusion_1d,
+            "5d": result.fusion_5d,
+            "20d": result.fusion_20d,
+        },
+        technical=result.technical,
+        news=result.news,
+        macro=result.macro,
+        fundamentals=result.fundamentals,
+        risk=result.risk,
+        weights=BALANCED_HORIZON_WEIGHTS,
+    )
+    fusion_1d = fusions["1d"]
+    fusion_5d = fusions["5d"]
+    fusion_20d = fusions["20d"]
+
+    evaluation.bias_1d = to_v3_bias(fusion_1d, risk=result.risk)
+    evaluation.confidence_1d = Decimal(str(round(fusion_1d.confidence, 3)))
+    evaluation.bias_5d = to_v3_bias(fusion_5d, risk=result.risk)
+    evaluation.confidence_5d = Decimal(str(round(fusion_5d.confidence, 3)))
+    evaluation.bias_20d = to_v3_bias(fusion_20d, risk=result.risk)
+    evaluation.confidence_20d = Decimal(str(round(fusion_20d.confidence, 3)))
     evaluation.technical_json = result.technical.model_dump(mode="json")
     evaluation.news_json = result.news.model_dump(mode="json")
     evaluation.macro_json = result.macro.model_dump(mode="json")
     evaluation.fundamentals_json = result.fundamentals.model_dump(mode="json")
     evaluation.risk_json = result.risk.model_dump(mode="json")
-    evaluation.fusion_1d_json = result.fusion_1d.model_dump(mode="json")
-    evaluation.fusion_5d_json = result.fusion_5d.model_dump(mode="json")
-    evaluation.fusion_20d_json = result.fusion_20d.model_dump(mode="json")
+    evaluation.fusion_1d_json = fusion_1d.model_dump(mode="json")
+    evaluation.fusion_5d_json = fusion_5d.model_dump(mode="json")
+    evaluation.fusion_20d_json = fusion_20d.model_dump(mode="json")
 
 
 def find_prior_position_evaluation(
@@ -421,6 +487,7 @@ def _evaluate_one_position(
                 api_key=api_key,
                 model=model,
                 llm_provider=llm_provider,
+                allow_fallback=False,
             )
             save_cached_multi_horizon(
                 symbol=position.symbol,
@@ -507,6 +574,7 @@ def run_portfolio_agent_for_snapshot(
         api_key=api_key,
         model=model,
         llm_provider=llm_provider,
+        allow_fallback=False,
     )
     output = result.model_dump(mode="json")
     save_cached_portfolio_agent(
@@ -556,9 +624,12 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
     if not isinstance(owner, User):
         fetched = db.get(User, portfolio.user_id)
         owner = fetched if isinstance(fetched, User) else None
-    ents = get_entitlements(owner.plan if owner else "free")
-    mode, api_key, model, llm_provider = _agent_mode_and_credentials(
-        live_agents_allowed=ents.live_agents
+    ents = get_entitlements(
+        owner.plan if owner else "free",
+        role=owner.role if owner else None,
+    )
+    mode, api_key, model, llm_provider, unavailable_reason = (
+        _agent_mode_and_credentials(live_agents_allowed=ents.live_agents)
     )
     snapshot.effective_agent_mode = mode
     snapshot.phase = "evaluating_positions"
@@ -569,11 +640,22 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
 
     done = 0
     failed = 0
+    cancelled = False
     for evaluation in snapshot.position_evaluations:
+        db.refresh(snapshot)
+        if snapshot.status == "cancelled":
+            cancelled = True
+            break
+
         position = positions_by_id.get(evaluation.position_id)
         if position is None:
             evaluation.status = "failed"
             evaluation.error = "position no longer exists"
+            failed += 1
+        elif unavailable_reason:
+            evaluation.status = "failed"
+            evaluation.error = unavailable_reason
+            evaluation.evaluated_at = datetime.now(timezone.utc)
             failed += 1
         else:
             _evaluate_one_position(
@@ -586,6 +668,17 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
                 model=model,
                 llm_provider=llm_provider,
             )
+            # Persist done/failed before refresh — otherwise refresh(snapshot)
+            # expires the evaluation and reloads the prior "running" row.
+            db.commit()
+            db.refresh(snapshot)
+            db.refresh(evaluation)
+            if snapshot.status == "cancelled":
+                cancelled = True
+                if evaluation.status == "running":
+                    evaluation.status = "failed"
+                    evaluation.error = "Stopped by user"
+                break
             if evaluation.status == "done":
                 _sanitize_position_evaluation(
                     db, evaluation, portfolio_id=snapshot.portfolio_id
@@ -595,6 +688,29 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
                 failed += 1
         snapshot.positions_done = done + failed
         db.commit()
+
+    # Prefer a targeted status read so we don't expire in-memory evaluation rows.
+    current_status = db.scalar(
+        select(PortfolioSnapshot.status).where(PortfolioSnapshot.id == snapshot.id)
+    )
+    if cancelled or current_status == "cancelled":
+        db.refresh(snapshot)
+        snapshot.status = "cancelled"
+        snapshot.phase = "done"
+        snapshot.error = snapshot.error or "Stopped by user"
+        snapshot.evaluated_at = datetime.now(timezone.utc)
+        snapshot.positions_done = done + failed
+        for evaluation in snapshot.position_evaluations:
+            if evaluation.status in {"pending", "running"}:
+                evaluation.status = "failed"
+                evaluation.error = "Stopped by user"
+                evaluation.evaluated_at = datetime.now(timezone.utc)
+        job.status = "cancelled"
+        job.error = "Stopped by user"
+        job.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(snapshot)
+        return snapshot
 
     snapshot.positions_done = done + failed
     snapshot.evaluated_at = datetime.now(timezone.utc)
@@ -610,9 +726,21 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
             metrics_error = f"metrics failed: {exc}"
 
     agent_error: str | None = None
-    if metrics_error is None and (done > 0 or snapshot.positions_total == 0):
+    if unavailable_reason and done == 0:
+        agent_error = unavailable_reason
+        snapshot.portfolio_agent_json = None
+    elif metrics_error is None and (done > 0 or snapshot.positions_total == 0):
         snapshot.phase = "portfolio_agent"
         db.commit()
+        db.refresh(snapshot)
+        if snapshot.status == "cancelled":
+            job.status = "cancelled"
+            job.error = "Stopped by user"
+            job.finished_at = datetime.now(timezone.utc)
+            snapshot.phase = "done"
+            db.commit()
+            db.refresh(snapshot)
+            return snapshot
         try:
             snapshot.portfolio_agent_json = run_portfolio_agent_for_snapshot(
                 snapshot,
@@ -630,38 +758,16 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
             )
         except Exception as exc:
             logger.exception("portfolio agent failed for snapshot %s", snapshot.id)
-            try:
-                from agents.portfolio_agent import (
-                    build_portfolio_agent_input,
-                    fallback_portfolio_agent,
-                )
-
-                payload = build_portfolio_agent_input(
-                    metrics=snapshot.metrics_json or {},
-                    evaluations=list(snapshot.position_evaluations),
-                )
-                snapshot.portfolio_agent_json = fallback_portfolio_agent(
-                    payload
-                ).model_dump(mode="json")
-                from app.services.compliance import sanitize_agent_payload
-
-                snapshot.portfolio_agent_json = sanitize_agent_payload(
-                    db,
-                    snapshot.portfolio_agent_json,
-                    context=f"portfolio_agent_fallback snapshot={snapshot.id}",
-                    portfolio_id=snapshot.portfolio_id,
-                )
-            except Exception:
-                logger.exception("portfolio agent fallback also failed")
-                agent_error = f"portfolio agent failed: {exc}"
+            snapshot.portfolio_agent_json = None
+            agent_error = f"portfolio agent failed: {exc}"
 
     snapshot.phase = "done"
-    if snapshot.positions_total == 0:
+    if snapshot.positions_total == 0 and not unavailable_reason:
         snapshot.status = "done"
         snapshot.error = None
     elif done == 0:
         snapshot.status = "failed"
-        snapshot.error = "all position evaluations failed"
+        snapshot.error = unavailable_reason or "all position evaluations failed"
     elif failed == 0 and metrics_error is None and agent_error is None:
         snapshot.status = "done"
         snapshot.error = None

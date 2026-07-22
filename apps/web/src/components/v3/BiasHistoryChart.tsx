@@ -5,11 +5,14 @@ import { biasStyle } from "./format";
 const BIAS_RANK: Record<string, number> = {
   strong_bearish: 0,
   bearish: 1,
-  high_risk_watch: 2,
-  neutral: 3,
-  bullish: 4,
-  strong_bullish: 5,
+  lean_bearish: 2,
+  high_risk_watch: 3,
+  neutral: 4,
+  lean_bullish: 5,
+  bullish: 6,
+  strong_bullish: 7,
 };
+const BIAS_RANK_MAX = 7;
 
 export function BiasHistoryChart({ items }: { items: V3PositionHistoryPoint[] }) {
   if (items.length === 0) {
@@ -28,12 +31,12 @@ export function BiasHistoryChart({ items }: { items: V3PositionHistoryPoint[] })
   const usableH = height - pad * 2;
 
   const points = items.map((item, i) => {
-    const rank = BIAS_RANK[item.bias_5d ?? "neutral"] ?? 3;
+    const rank = BIAS_RANK[item.bias_5d ?? "neutral"] ?? 4;
     const x =
       items.length === 1
         ? pad + usableW / 2
         : pad + (i / (items.length - 1)) * usableW;
-    const y = pad + usableH - (rank / 5) * usableH;
+    const y = pad + usableH - (rank / BIAS_RANK_MAX) * usableH;
     return { x, y, item };
   });
 

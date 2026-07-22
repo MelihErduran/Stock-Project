@@ -27,7 +27,7 @@ class EnqueueResult:
 
 def _sort_key(portfolio: Portfolio, user: User) -> tuple[int, int, str]:
     """Ascending: digest first, then investor priority, then name."""
-    ents = get_entitlements(user.plan)
+    ents = get_entitlements(user.plan, role=user.role)
     digest_rank = (
         0 if (portfolio.email_digest_enabled and ents.email_digest_allowed) else 1
     )
@@ -80,6 +80,7 @@ def enqueue_nightly_evaluations(
             plan=user.plan,
             email_digest_enabled=bool(portfolio.email_digest_enabled),
             trigger="nightly",
+            role=user.role,
         )
         _snapshot, job = enqueue_portfolio_refresh(
             db,

@@ -30,6 +30,7 @@ export type V3AgentSource = {
 };
 
 export type V3FusionJson = {
+  final_score?: number;
   signal_label?: string;
   confidence?: number;
   explanation?: string;
@@ -209,7 +210,7 @@ export type V3SnapshotSummary = {
   snapshot_date: string;
   revision: number;
   evaluated_at: string;
-  status: "running" | "done" | "failed" | "partial";
+  status: "running" | "done" | "failed" | "partial" | "cancelled";
   phase: string;
   positions_total: number;
   positions_done: number;
@@ -225,7 +226,7 @@ export type V3SnapshotDetail = {
   snapshot_date: string;
   revision: number;
   evaluated_at: string;
-  status: "running" | "done" | "failed" | "partial";
+  status: "running" | "done" | "failed" | "partial" | "cancelled";
   phase: string;
   positions_total: number;
   positions_done: number;
@@ -251,7 +252,7 @@ export type V3RefreshAccepted = {
 
 export type V3SnapshotStatus = {
   snapshot_id: string;
-  status: "running" | "done" | "failed" | "partial";
+  status: "running" | "done" | "failed" | "partial" | "cancelled";
   phase: string;
   positions_total: number;
   positions_done: number;
@@ -293,6 +294,7 @@ export type V3Entitlements = {
   refresh_used: number;
   refresh_limit: number;
   refresh_remaining: number;
+  refresh_unlimited: boolean;
   quota_date: string;
 };
 

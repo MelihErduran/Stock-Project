@@ -461,14 +461,22 @@ def run_portfolio_agent(
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
     llm_provider: str = "gemini",
+    allow_fallback: bool = True,
 ) -> PortfolioAgentOutput:
+    from agents.errors import refuse_or_fallback
+
     payload = build_portfolio_agent_input(metrics=metrics, evaluations=evaluations)
     # Strip internal meta before sending to LLM
     llm_payload = {k: v for k, v in payload.items() if not k.startswith("_")}
     user_message = json.dumps(llm_payload, separators=(",", ":"), default=str)
 
     if not api_key:
-        return fallback_portfolio_agent(payload)
+        return refuse_or_fallback(
+            allow_fallback=allow_fallback,
+            agent_name="portfolio_agent",
+            reason="LLM API key not configured",
+            fallback=lambda: fallback_portfolio_agent(payload),
+        )
 
     try:
         from agents.llm_config import normalize_provider
@@ -485,12 +493,22 @@ def run_portfolio_agent(
             model=model,
             llm_provider=provider,
         )
-    except Exception:
-        logger.exception("portfolio agent LLM call failed; using fallback")
-        return fallback_portfolio_agent(payload)
+    except Exception as exc:
+        logger.exception("portfolio agent LLM call failed")
+        return refuse_or_fallback(
+            allow_fallback=allow_fallback,
+            agent_name="portfolio_agent",
+            reason=f"LLM call failed: {exc}",
+            fallback=lambda: fallback_portfolio_agent(payload),
+        )
 
     errors = validate_portfolio_agent_output(result, payload=payload)
     if errors:
         logger.warning("portfolio agent validation failed: %s", "; ".join(errors))
-        return fallback_portfolio_agent(payload)
+        return refuse_or_fallback(
+            allow_fallback=allow_fallback,
+            agent_name="portfolio_agent",
+            reason=f"validation failed: {'; '.join(errors)}",
+            fallback=lambda: fallback_portfolio_agent(payload),
+        )
     return result

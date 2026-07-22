@@ -68,7 +68,7 @@ def signup(
         password_hash=hash_password(payload.password),
         name=payload.name.strip(),
         role=role,
-        plan="free",
+        plan="admin" if role == "admin" else "free",
         onboarding_completed=False,
     )
     db.add(user)
@@ -94,6 +94,11 @@ def login(
 
     if is_admin_email(email) and user.role != "admin":
         user.role = "admin"
+        user.plan = "admin"
+        db.commit()
+        db.refresh(user)
+    elif is_admin_email(email) and user.plan != "admin":
+        user.plan = "admin"
         db.commit()
         db.refresh(user)
 

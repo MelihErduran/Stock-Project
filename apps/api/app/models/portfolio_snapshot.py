@@ -18,7 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
-SNAPSHOT_STATUSES = ("running", "done", "failed", "partial")
+SNAPSHOT_STATUSES = ("running", "done", "failed", "partial", "cancelled")
 SNAPSHOT_PHASES = (
     "fetching_prices",
     "evaluating_positions",

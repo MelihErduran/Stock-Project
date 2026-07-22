@@ -404,6 +404,14 @@ export async function fetchV3SnapshotStatus(
   return apiFetch<V3SnapshotStatus>(`/v3/snapshots/${snapshotId}/status`);
 }
 
+export async function cancelV3Snapshot(
+  snapshotId: string,
+): Promise<V3SnapshotStatus> {
+  return apiFetch<V3SnapshotStatus>(`/v3/snapshots/${snapshotId}/cancel`, {
+    method: "POST",
+  });
+}
+
 export async function fetchV3PositionDetail(
   positionId: string,
 ): Promise<V3PositionDetail> {

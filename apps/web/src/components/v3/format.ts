@@ -40,11 +40,20 @@ export function pnlColor(value: number | string | null | undefined): string {
 export const BIAS_STYLES: Record<string, string> = {
   strong_bullish: "bg-emerald-600 text-white",
   bullish: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200",
+  lean_bullish:
+    "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
   neutral: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300",
+  lean_bearish: "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300",
   bearish: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
   strong_bearish: "bg-red-600 text-white",
   high_risk_watch: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
 };
+
+export function formatFusionScore(score: number | null | undefined): string | null {
+  if (score === null || score === undefined || !Number.isFinite(score)) return null;
+  const rounded = Math.round(score);
+  return rounded > 0 ? `+${rounded}` : `${rounded}`;
+}
 
 export function biasLabel(bias: string | null): string {
   if (!bias) return "—";

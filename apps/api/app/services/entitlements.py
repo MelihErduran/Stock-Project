@@ -1,4 +1,4 @@
-"""Centralized Free / Personal / Investor entitlements (v3 + legacy v1 plans)."""
+"""Centralized Free / Personal / Investor / Admin entitlements (v3 + legacy v1 plans)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,10 @@ from dataclasses import dataclass
 PLAN_FREE = "free"
 PLAN_PERSONAL = "personal"
 PLAN_INVESTOR = "investor"
+PLAN_ADMIN = "admin"
+
+# Practical "unlimited" ceilings for admin testing
+_UNLIMITED = 1_000_000
 
 # Legacy v1 / beta aliases map onto canonical tiers
 LEGACY_PLAN_MAP: dict[str, str] = {
@@ -17,7 +21,7 @@ LEGACY_PLAN_MAP: dict[str, str] = {
     "beta": PLAN_PERSONAL,
     "investor": PLAN_INVESTOR,
     "creator": PLAN_INVESTOR,
-    "admin": PLAN_INVESTOR,
+    "admin": PLAN_ADMIN,
 }
 
 
@@ -64,6 +68,16 @@ _TIER: dict[str, Entitlements] = {
         priority_queue=True,
         weight_presets_allowed=True,
     ),
+    PLAN_ADMIN: Entitlements(
+        plan=PLAN_ADMIN,
+        max_portfolios=_UNLIMITED,
+        max_positions_per_portfolio=_UNLIMITED,
+        daily_manual_refreshes=_UNLIMITED,
+        email_digest_allowed=True,
+        live_agents=True,
+        priority_queue=True,
+        weight_presets_allowed=True,
+    ),
 }
 
 
@@ -72,7 +86,14 @@ def normalize_plan(plan: str | None) -> str:
     return LEGACY_PLAN_MAP.get(key, PLAN_FREE)
 
 
-def get_entitlements(plan: str | None) -> Entitlements:
+def get_entitlements(
+    plan: str | None,
+    *,
+    role: str | None = None,
+) -> Entitlements:
+    """Resolve entitlements. Admin role always gets unlimited access for testing."""
+    if (role or "").strip().lower() == "admin":
+        return _TIER[PLAN_ADMIN]
     return _TIER[normalize_plan(plan)]
 
 
@@ -81,9 +102,10 @@ def job_priority(
     plan: str | None,
     email_digest_enabled: bool,
     trigger: str,
+    role: str | None = None,
 ) -> int:
-    """Lower number = higher priority. Digest + Investor run first on nightly."""
-    ents = get_entitlements(plan)
+    """Lower number = higher priority. Digest + Investor/Admin run first on nightly."""
+    ents = get_entitlements(plan, role=role)
     if trigger == "manual_refresh":
         base = 40 if ents.priority_queue else 50
     elif trigger == "position_added":

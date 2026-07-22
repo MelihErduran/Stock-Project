@@ -433,7 +433,7 @@ def send_digest_for_portfolio(
     now: datetime | None = None,
     force: bool = False,
 ) -> Alert | None:
-    ents = get_entitlements(user.plan)
+    ents = get_entitlements(user.plan, role=user.role)
     if not ents.email_digest_allowed:
         return None
     if not portfolio.email_digest_enabled and not force:
@@ -551,7 +551,7 @@ def run_hourly_digests(
         if user is None:
             skipped += 1
             continue
-        if not get_entitlements(user.plan).email_digest_allowed:
+        if not get_entitlements(user.plan, role=user.role).email_digest_allowed:
             skipped += 1
             continue
         if not is_digest_hour(portfolio, now=now):

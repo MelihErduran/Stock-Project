@@ -1,6 +1,7 @@
 import json
 from datetime import datetime
 
+from agents.errors import refuse_or_fallback
 from agents.fallback import fallback_macro_agent
 from agents.macro_calendar import MacroEvent
 from agents.macro_output import MacroAgentOutput
@@ -14,9 +15,15 @@ def run_macro_agent(
     api_key: str | None = None,
     model: str = "gemini-3.5-flash",
     llm_provider: str = "gemini",
+    allow_fallback: bool = True,
 ) -> MacroAgentOutput:
     if not api_key:
-        return fallback_macro_agent(symbol, events, bar_time)
+        return refuse_or_fallback(
+            allow_fallback=allow_fallback,
+            agent_name="macro_agent",
+            reason="LLM API key not configured",
+            fallback=lambda: fallback_macro_agent(symbol, events, bar_time),
+        )
 
     try:
         from agents.llm_runner import run_structured_agent
@@ -38,5 +45,10 @@ def run_macro_agent(
             model=model,
             llm_provider=llm_provider,
         )
-    except Exception:
-        return fallback_macro_agent(symbol, events, bar_time)
+    except Exception as exc:
+        return refuse_or_fallback(
+            allow_fallback=allow_fallback,
+            agent_name="macro_agent",
+            reason=f"LLM call failed: {exc}",
+            fallback=lambda: fallback_macro_agent(symbol, events, bar_time),
+        )

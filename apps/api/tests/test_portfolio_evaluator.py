@@ -66,6 +66,7 @@ def _portfolio(user: User) -> Portfolio:
         updated_at=now,
     )
     portfolio.positions = [position]
+    portfolio.user = user
     return portfolio
 
 
@@ -310,7 +311,7 @@ def test_process_evaluation_job_persists_three_horizon_biases():
         ),
         patch(
             "app.services.portfolio_evaluator.resolve_llm_credentials",
-            return_value=(None, "gemini-3.5-flash", "gemini"),
+            return_value=("test-gemini-key", "gemini-3.5-flash", "gemini"),
         ),
         patch(
             "app.services.portfolio_evaluator.apply_snapshot_metrics",
@@ -405,7 +406,7 @@ def test_process_evaluation_job_marks_partial_on_position_failure():
         ),
         patch(
             "app.services.portfolio_evaluator.resolve_llm_credentials",
-            return_value=(None, "gemini-3.5-flash", "gemini"),
+            return_value=("test-gemini-key", "gemini-3.5-flash", "gemini"),
         ),
         patch(
             "app.services.portfolio_evaluator.apply_snapshot_metrics",
@@ -456,7 +457,96 @@ def test_snapshot_status_endpoint():
         _clear()
 
 
-def test_enqueue_increments_revision():
+def test_cancel_running_snapshot():
+    user = _user()
+    snapshot_id = uuid.uuid4()
+    portfolio_id = uuid.uuid4()
+    eval_pending = PositionEvaluation(
+        id=uuid.uuid4(),
+        portfolio_snapshot_id=snapshot_id,
+        position_id=uuid.uuid4(),
+        symbol="AAPL",
+        evaluated_at=datetime(2026, 7, 16, 16, 0, tzinfo=timezone.utc),
+        status="pending",
+    )
+    eval_done = PositionEvaluation(
+        id=uuid.uuid4(),
+        portfolio_snapshot_id=snapshot_id,
+        position_id=uuid.uuid4(),
+        symbol="MSFT",
+        evaluated_at=datetime(2026, 7, 16, 16, 0, tzinfo=timezone.utc),
+        status="done",
+    )
+    snapshot = PortfolioSnapshot(
+        id=snapshot_id,
+        portfolio_id=portfolio_id,
+        snapshot_date=date(2026, 7, 16),
+        revision=1,
+        evaluated_at=datetime(2026, 7, 16, 16, 0, tzinfo=timezone.utc),
+        status="running",
+        phase="evaluating_positions",
+        positions_total=2,
+        positions_done=1,
+        cache_hits=0,
+        cache_misses=1,
+        created_at=datetime(2026, 7, 16, 16, 0, tzinfo=timezone.utc),
+    )
+    snapshot.position_evaluations = [eval_pending, eval_done]
+    job = EvaluationJob(
+        id=uuid.uuid4(),
+        portfolio_id=portfolio_id,
+        snapshot_id=snapshot_id,
+        trigger="manual_refresh",
+        status="running",
+        idempotency_key="test-cancel",
+        priority=50,
+    )
+
+    db = MagicMock()
+    db.scalar.return_value = snapshot
+    db.scalars.return_value.all.return_value = [job]
+
+    client = _client_for(user, db)
+    try:
+        response = client.post(f"/v3/snapshots/{snapshot.id}/cancel")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["status"] == "cancelled"
+        assert data["error"] == "Stopped by user"
+        assert eval_pending.status == "failed"
+        assert eval_pending.error == "Stopped by user"
+        assert eval_done.status == "done"
+        assert job.status == "cancelled"
+    finally:
+        _clear()
+
+
+def test_cancel_non_running_snapshot_conflicts():
+    user = _user()
+    snapshot = PortfolioSnapshot(
+        id=uuid.uuid4(),
+        portfolio_id=uuid.uuid4(),
+        snapshot_date=date(2026, 7, 16),
+        revision=1,
+        evaluated_at=datetime(2026, 7, 16, 16, 0, tzinfo=timezone.utc),
+        status="done",
+        phase="done",
+        positions_total=1,
+        positions_done=1,
+        cache_hits=0,
+        cache_misses=0,
+        created_at=datetime(2026, 7, 16, 16, 0, tzinfo=timezone.utc),
+    )
+    snapshot.position_evaluations = []
+    db = MagicMock()
+    db.scalar.return_value = snapshot
+    client = _client_for(user, db)
+    try:
+        response = client.post(f"/v3/snapshots/{snapshot.id}/cancel")
+        assert response.status_code == 409
+    finally:
+        _clear()
+
     user = _user()
     portfolio = _portfolio(user)
     db = MagicMock()

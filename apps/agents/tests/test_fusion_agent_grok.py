@@ -89,6 +89,7 @@ def test_run_fusion_v4_grok_uses_provider_and_weights(monkeypatch):
         model="grok-3-mini",
         llm_provider="grok",
         fusion_weights=weights,
+        horizon="1d",
     )
 
     assert result.final_score == 10
@@ -96,4 +97,6 @@ def test_run_fusion_v4_grok_uses_provider_and_weights(monkeypatch):
     assert captured["json"]["model"] == "grok-3-mini"
     user_payload = captured["json"]["messages"][1]["content"]
     assert '"fusion_weights"' in user_payload
+    assert '"horizon": "1d"' in user_payload or '"horizon":"1d"' in user_payload
+    assert "1-day read" in user_payload
     assert '"technical": 0.4' in user_payload or '"technical":0.4' in user_payload

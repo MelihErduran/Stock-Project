@@ -76,20 +76,26 @@ type Props = {
   snapshot: V3SnapshotDetail;
   history: V3SnapshotSummary[];
   onRefresh: () => void;
+  onStop?: () => void;
   refreshing: boolean;
+  stopping?: boolean;
   refreshError: string | null;
   refreshRemaining?: number | null;
   refreshLimit?: number | null;
+  refreshUnlimited?: boolean;
 };
 
 export function PortfolioSummaryCard({
   snapshot,
   history,
   onRefresh,
+  onStop,
   refreshing,
+  stopping = false,
   refreshError,
   refreshRemaining,
   refreshLimit,
+  refreshUnlimited = false,
 }: Props) {
   const [openFlag, setOpenFlag] = useState<string | null>(null);
 
@@ -97,6 +103,7 @@ export function PortfolioSummaryCard({
   const agent = snapshot.portfolio_agent_json;
   const flags = metrics?.flags ?? [];
   const exhausted =
+    !refreshUnlimited &&
     refreshRemaining !== null &&
     refreshRemaining !== undefined &&
     refreshRemaining === 0;
@@ -109,10 +116,16 @@ export function PortfolioSummaryCard({
 
   const done = snapshot.position_evaluations.filter((e) => e.status === "done");
   const bull = done.filter(
-    (e) => e.bias_5d === "bullish" || e.bias_5d === "strong_bullish",
+    (e) =>
+      e.bias_5d === "bullish" ||
+      e.bias_5d === "strong_bullish" ||
+      e.bias_5d === "lean_bullish",
   ).length;
   const bear = done.filter(
-    (e) => e.bias_5d === "bearish" || e.bias_5d === "strong_bearish",
+    (e) =>
+      e.bias_5d === "bearish" ||
+      e.bias_5d === "strong_bearish" ||
+      e.bias_5d === "lean_bearish",
   ).length;
   const neut = done.filter((e) => e.bias_5d === "neutral").length;
   const other = done.length - bull - bear - neut;
@@ -152,18 +165,32 @@ export function PortfolioSummaryCard({
           </div>
         </div>
         <div className="flex flex-col items-end gap-1">
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshDisabled}
-            className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-          >
-            {refreshing ? "Evaluating…" : "Refresh"}
-          </button>
-          {refreshRemaining !== null &&
-          refreshRemaining !== undefined &&
-          refreshLimit !== null &&
-          refreshLimit !== undefined ? (
+          <div className="flex items-center gap-2">
+            {refreshing ? (
+              <button
+                type="button"
+                onClick={onStop}
+                disabled={stopping || !onStop}
+                className="rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-800 transition hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              >
+                {stopping ? "Stopping…" : "Stop"}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshDisabled}
+              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+            >
+              {refreshing ? "Evaluating…" : "Refresh"}
+            </button>
+          </div>
+          {refreshUnlimited ? (
+            <p className="text-xs text-zinc-500">Unlimited refreshes</p>
+          ) : refreshRemaining !== null &&
+            refreshRemaining !== undefined &&
+            refreshLimit !== null &&
+            refreshLimit !== undefined ? (
             <p className="text-xs text-zinc-500">
               {refreshRemaining} of {refreshLimit} refreshes left today
             </p>

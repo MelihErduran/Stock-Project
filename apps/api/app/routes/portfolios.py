@@ -39,7 +39,7 @@ digest_router = APIRouter(prefix="/v3", tags=["v3-digest"])
 
 
 def _ensure_portfolio_capacity(db: Session, user: User) -> None:
-    ents = get_entitlements(user.plan)
+    ents = get_entitlements(user.plan, role=user.role)
     count = db.scalar(
         select(func.count()).select_from(Portfolio).where(Portfolio.user_id == user.id)
     )
@@ -56,7 +56,7 @@ def _ensure_portfolio_capacity(db: Session, user: User) -> None:
 def _ensure_position_capacity(
     db: Session, *, portfolio_id: UUID, user: User, adding: int = 1
 ) -> None:
-    ents = get_entitlements(user.plan)
+    ents = get_entitlements(user.plan, role=user.role)
     count = db.scalar(
         select(func.count())
         .select_from(Position)
@@ -73,7 +73,7 @@ def _ensure_position_capacity(
 
 
 def _gate_digest(user: User, enabled: bool) -> bool:
-    ents = get_entitlements(user.plan)
+    ents = get_entitlements(user.plan, role=user.role)
     if enabled and not ents.email_digest_allowed:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -83,7 +83,7 @@ def _gate_digest(user: User, enabled: bool) -> bool:
 
 
 def _gate_weight_preset(user: User, preset: str) -> str:
-    ents = get_entitlements(user.plan)
+    ents = get_entitlements(user.plan, role=user.role)
     normalized = preset.strip().lower()
     if normalized != "balanced" and not ents.weight_presets_allowed:
         raise HTTPException(
@@ -290,7 +290,7 @@ def create_position(
     portfolio = _get_owned_portfolio(
         db, portfolio_id=portfolio_id, user_id=user.id, with_positions=True
     )
-    ents = get_entitlements(user.plan)
+    ents = get_entitlements(user.plan, role=user.role)
     if len(portfolio.positions) + 1 > ents.max_positions_per_portfolio:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -375,7 +375,7 @@ async def bulk_upsert_positions(
         parsed = bulk_inputs_to_parsed(payload.positions)
         bulk_mode = payload.mode
 
-    ents = get_entitlements(user.plan)
+    ents = get_entitlements(user.plan, role=user.role)
     incoming_symbols = {row.symbol for row in parsed.accepted if row.symbol}
     if bulk_mode == "replace":
         projected = len(incoming_symbols)

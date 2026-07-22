@@ -28,10 +28,11 @@ def get_quota_status(
     *,
     user_id: uuid.UUID,
     plan: str | None,
+    role: str | None = None,
     quota_date: date | None = None,
 ) -> QuotaStatus:
     day = quota_date or et_today()
-    ents = get_entitlements(plan)
+    ents = get_entitlements(plan, role=role)
     row = db.scalar(
         select(RefreshQuota).where(
             RefreshQuota.user_id == user_id,
@@ -55,11 +56,14 @@ def consume_manual_refresh(
     *,
     user_id: uuid.UUID,
     plan: str | None,
+    role: str | None = None,
     quota_date: date | None = None,
 ) -> QuotaStatus:
     """Increment today's manual refresh count. Raises QuotaExceeded if over limit."""
     day = quota_date or et_today()
-    status = get_quota_status(db, user_id=user_id, plan=plan, quota_date=day)
+    status = get_quota_status(
+        db, user_id=user_id, plan=plan, role=role, quota_date=day
+    )
     if not status.allowed:
         raise QuotaExceeded(status)
 
@@ -77,7 +81,9 @@ def consume_manual_refresh(
         db.flush()
     row.manual_refresh_count = int(row.manual_refresh_count) + 1
     db.flush()
-    return get_quota_status(db, user_id=user_id, plan=plan, quota_date=day)
+    return get_quota_status(
+        db, user_id=user_id, plan=plan, role=role, quota_date=day
+    )
 
 
 class QuotaExceeded(Exception):
