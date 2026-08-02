@@ -1,26 +1,412 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* Dark mode is driven by data-theme on <html>, set by the inline theme script
+   in the root layout. The media query below keeps SSR output correct before
+   that script runs. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* ---------------------------------------------------------------------------
+   Raw palette. Semantic names only — components never reference hex values.
+--------------------------------------------------------------------------- */
+:root {
+  --bg: #f6f7f9;
+  --bg-grid: rgba(11, 13, 18, 0.045);
+  --surface: #ffffff;
+  --surface-2: #f1f3f6;
+  --surface-3: #e9ecf1;
+  --elevated: #ffffff;
+
+  --ink: #0b0d12;
+  --ink-2: #545d6c;
+  --ink-3: #858e9d;
+
+  --line: #e3e6ec;
+  --line-strong: #cfd5df;
+
+  --brand: #5b52f0;
+  --brand-hover: #4a41e0;
+  --brand-soft: #eeecff;
+  --brand-ink: #ffffff;
+
+  --bull: #0d9668;
+  --bull-soft: #e3f5ee;
+  --bull-line: #a9dfc9;
+  --bear: #d92d43;
+  --bear-soft: #fdeaed;
+  --bear-line: #f3bcc5;
+  --warn: #a9620a;
+  --warn-soft: #fdf1de;
+  --warn-line: #efd0a1;
+  --info: #2563eb;
+  --info-soft: #e8effd;
+  --info-line: #bcd0f8;
+
+  --shadow-card: 0 1px 2px rgba(11, 13, 18, 0.05),
+    0 1px 3px rgba(11, 13, 18, 0.04);
+  --shadow-pop: 0 10px 30px -12px rgba(11, 13, 18, 0.22),
+    0 2px 8px -2px rgba(11, 13, 18, 0.08);
+  --shadow-glow: 0 0 0 1px rgba(91, 82, 240, 0.16),
+    0 18px 40px -16px rgba(91, 82, 240, 0.35);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  :root:not([data-theme="light"]) {
+    --bg: #07080b;
+    --bg-grid: rgba(255, 255, 255, 0.05);
+    --surface: #0d0f14;
+    --surface-2: #14171f;
+    --surface-3: #1b1f29;
+    --elevated: #141821;
+
+    --ink: #edeff3;
+    --ink-2: #99a2b1;
+    --ink-3: #6a7383;
+
+    --line: #1e222c;
+    --line-strong: #2e3441;
+
+    --brand: #7d70ff;
+    --brand-hover: #8f84ff;
+    --brand-soft: #191734;
+    --brand-ink: #0a0916;
+
+    --bull: #2fd18c;
+    --bull-soft: #0d2a20;
+    --bull-line: #1d5741;
+    --bear: #fb6a7f;
+    --bear-soft: #2c1119;
+    --bear-line: #66293a;
+    --warn: #f0b34a;
+    --warn-soft: #2a1f0d;
+    --warn-line: #5c451c;
+    --info: #6a9bff;
+    --info-soft: #101c33;
+    --info-line: #26406e;
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow-pop: 0 16px 40px -18px rgba(0, 0, 0, 0.8),
+      0 2px 10px -4px rgba(0, 0, 0, 0.6);
+    --shadow-glow: 0 0 0 1px rgba(125, 112, 255, 0.24),
+      0 20px 50px -18px rgba(125, 112, 255, 0.45);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+[data-theme="dark"] {
+  --bg: #07080b;
+  --bg-grid: rgba(255, 255, 255, 0.05);
+  --surface: #0d0f14;
+  --surface-2: #14171f;
+  --surface-3: #1b1f29;
+  --elevated: #141821;
+
+  --ink: #edeff3;
+  --ink-2: #99a2b1;
+  --ink-3: #6a7383;
+
+  --line: #1e222c;
+  --line-strong: #2e3441;
+
+  --brand: #7d70ff;
+  --brand-hover: #8f84ff;
+  --brand-soft: #191734;
+  --brand-ink: #0a0916;
+
+  --bull: #2fd18c;
+  --bull-soft: #0d2a20;
+  --bull-line: #1d5741;
+  --bear: #fb6a7f;
+  --bear-soft: #2c1119;
+  --bear-line: #66293a;
+  --warn: #f0b34a;
+  --warn-soft: #2a1f0d;
+  --warn-line: #5c451c;
+  --info: #6a9bff;
+  --info-soft: #101c33;
+  --info-line: #26406e;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 16px 40px -18px rgba(0, 0, 0, 0.8),
+    0 2px 10px -4px rgba(0, 0, 0, 0.6);
+  --shadow-glow: 0 0 0 1px rgba(125, 112, 255, 0.24),
+    0 20px 50px -18px rgba(125, 112, 255, 0.45);
+}
+
+/* ---------------------------------------------------------------------------
+   Theme mapping — generates bg-*, text-*, border-*, shadow-*, animate-* utils.
+--------------------------------------------------------------------------- */
+@theme inline {
+  --color-background: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-elevated: var(--elevated);
+
+  --color-foreground: var(--ink);
+  --color-muted: var(--ink-2);
+  --color-subtle: var(--ink-3);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+
+  --color-bull: var(--bull);
+  --color-bull-soft: var(--bull-soft);
+  --color-bull-line: var(--bull-line);
+  --color-bear: var(--bear);
+  --color-bear-soft: var(--bear-soft);
+  --color-bear-line: var(--bear-line);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-line: var(--info-line);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+  --shadow-glow: var(--shadow-glow);
+
+  --animate-fade-up: fade-up 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  --animate-fade-in: fade-in 0.6s ease-out both;
+  --animate-scale-in: scale-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-marquee: marquee 42s linear infinite;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  --animate-drift: drift 18s ease-in-out infinite alternate;
+  --animate-sweep: sweep 2.4s ease-in-out infinite;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes shimmer {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(2%, -3%, 0) scale(1.08);
+  }
+}
+
+@keyframes sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Base
+--------------------------------------------------------------------------- */
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    color-scheme: light;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) {
+      color-scheme: dark;
+    }
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--brand);
+    color: var(--brand-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  /* Numeric data always reads as tabular. */
+  .tnum,
+  table,
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--ink-3);
+    background-clip: content-box;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Component classes for form controls that appear inline across many views.
+--------------------------------------------------------------------------- */
+@layer components {
+  .field {
+    width: 100%;
+    border-radius: 0.625rem;
+    border: 1px solid var(--line);
+    background-color: var(--surface);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.375rem;
+    color: var(--ink);
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      background-color 0.15s ease;
+  }
+  .field::placeholder {
+    color: var(--ink-3);
+  }
+  .field:hover:not(:disabled) {
+    border-color: var(--line-strong);
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
+  }
+  .field:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .field-sm {
+    padding: 0.3125rem 0.5rem;
+    font-size: 0.8125rem;
+    border-radius: 0.5rem;
+  }
+
+  .field-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--ink-2);
+    margin-bottom: 0.375rem;
+  }
+
+  select.field {
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
+      linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+    background-position:
+      calc(100% - 16px) calc(50% + 1px),
+      calc(100% - 11px) calc(50% + 1px);
+    background-size:
+      5px 5px,
+      5px 5px;
+    background-repeat: no-repeat;
+    padding-right: 2rem;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--brand);
+    width: 1rem;
+    height: 1rem;
+  }
+
+  /* Faint dot grid used behind the landing hero and empty states. */
+  .grid-backdrop {
+    background-image: radial-gradient(var(--bg-grid) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+
+  .glass {
+    background-color: color-mix(in srgb, var(--surface) 72%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

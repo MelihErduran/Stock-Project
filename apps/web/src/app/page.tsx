@@ -1,95 +1,104 @@
 import Link from "next/link";
-import { Fraunces, Source_Sans_3 } from "next/font/google";
 
-import {
-  ComplianceDisclaimer,
-} from "@/components/v3/ComplianceDisclaimer";
+import { AppPreview } from "@/components/landing/AppPreview";
+import { ComplianceDisclaimer } from "@/components/v3/ComplianceDisclaimer";
+import { ButtonLink, Eyebrow, ThemeToggle, Wordmark } from "@/components/ui";
 
-const display = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-landing-display",
-  display: "swap",
-});
+const NAV_LINKS = [
+  { href: "#how", label: "How it works" },
+  { href: "#agents", label: "Agents" },
+  { href: "#pricing", label: "Pricing" },
+  { href: "#faq", label: "FAQ" },
+];
 
-const body = Source_Sans_3({
-  subsets: ["latin"],
-  variable: "--font-landing-body",
-  display: "swap",
-});
+const TICKER = [
+  "NVDA",
+  "AAPL",
+  "MSFT",
+  "AMZN",
+  "GOOGL",
+  "META",
+  "AVGO",
+  "TSM",
+  "JPM",
+  "XOM",
+  "LLY",
+  "COST",
+  "AMD",
+  "NFLX",
+  "V",
+];
 
-function ProductFlowMock() {
-  return (
-    <div
-      className="relative mx-auto w-full max-w-lg"
-      aria-hidden="true"
-    >
-      <div className="absolute -inset-8 rounded-full bg-[radial-gradient(circle_at_50%_40%,rgba(15,118,110,0.18),transparent_65%)]" />
-      <div className="relative grid gap-3">
-        <div className="animate-[fadeUp_1.2s_ease-out_both] rounded-xl border border-teal-900/10 bg-white/80 px-4 py-3 shadow-sm backdrop-blur">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-800/70">
-            1 · Upload
-          </p>
-          <p className="mt-1 font-[family-name:var(--font-landing-body)] text-sm text-slate-700">
-            CSV · NVDA, AAPL, MSFT…
-          </p>
-          <div className="mt-2 h-1.5 w-2/3 rounded-full bg-teal-700/20">
-            <div className="h-full w-3/4 rounded-full bg-teal-700/70" />
-          </div>
-        </div>
-        <div className="animate-[fadeUp_1.2s_ease-out_0.25s_both] rounded-xl border border-slate-900/10 bg-white/85 px-4 py-3 shadow-sm backdrop-blur">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-            2 · Dashboard
-          </p>
-          <div className="mt-2 flex items-end justify-between gap-3">
-            <div>
-              <p className="text-lg font-semibold tracking-tight text-slate-900">
-                $248,750
-              </p>
-              <p className="text-xs text-teal-700">+0.74% today</p>
-            </div>
-            <div className="flex gap-1">
-              <span className="h-8 w-2 rounded-sm bg-teal-600/80" />
-              <span className="h-5 w-2 rounded-sm bg-slate-300" />
-              <span className="h-10 w-2 rounded-sm bg-teal-700/50" />
-              <span className="h-6 w-2 rounded-sm bg-slate-300" />
-            </div>
-          </div>
-        </div>
-        <div className="animate-[fadeUp_1.2s_ease-out_0.5s_both] rounded-xl border border-slate-900/10 bg-white/90 px-4 py-3 shadow-sm backdrop-blur">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-            3 · Position card
-          </p>
-          <div className="mt-2 flex items-center justify-between">
-            <p className="text-sm font-semibold text-slate-900">NVDA</p>
-            <p className="text-xs text-teal-700">5D cautious bullish</p>
-          </div>
-          <p className="mt-1 text-xs leading-5 text-slate-600">
-            Bias softened; earnings timing raises attention.
-          </p>
-        </div>
-      </div>
-      <style>{`
-        @keyframes fadeUp {
-          from { opacity: 0; transform: translateY(12px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
-    </div>
-  );
-}
-
-const TILES = [
+const FEATURES = [
   {
     title: "Your positions, not a watchlist",
-    body: "Everything is anchored to the stocks you already own — shares, cost basis, and day-over-day change.",
+    body: "Everything is anchored to the stocks you already own — shares, cost basis, weight, and day-over-day change. No noise from tickers you'll never buy.",
+    span: "lg:col-span-3",
   },
   {
-    title: "Multi-horizon, six agents",
-    body: "1-day, 5-day, and 20-day directional reads explained by news, macro, fundamentals, technicals, risk, and fusion.",
+    title: "Three horizons, one read",
+    body: "1-day, 5-day, and 20-day directional bias with a confidence band on each, so a short-term wobble never gets confused with a thesis break.",
+    span: "lg:col-span-3",
   },
   {
     title: "Portfolio-wide risk mirror",
-    body: "Concentration, sector, macro, and earnings-cluster flags that no single ticker card can show alone.",
+    body: "Concentration, sector drift, macro exposure, and earnings clustering — the flags no single ticker card can surface on its own.",
+    span: "lg:col-span-2",
+  },
+  {
+    title: "What changed since yesterday",
+    body: "Every brief opens with the delta: which biases moved, which risk flags are new, and which driver did the moving.",
+    span: "lg:col-span-2",
+  },
+  {
+    title: "Evidence, not vibes",
+    body: "Each read links the news, macro events, and fundamentals it leaned on. You can audit the reasoning before you act on it.",
+    span: "lg:col-span-2",
+  },
+];
+
+const AGENTS = [
+  {
+    name: "News",
+    body: "Reads the tape around each holding and separates signal from recycled headlines.",
+  },
+  {
+    name: "Macro",
+    body: "Tracks the Fed calendar, rate path, and regime labels that move whole sectors.",
+  },
+  {
+    name: "Fundamentals",
+    body: "Quality score, earnings timing, and the balance-sheet context behind the move.",
+  },
+  {
+    name: "Technicals",
+    body: "Trend, momentum, and level structure across all three evaluation horizons.",
+  },
+  {
+    name: "Risk",
+    body: "Position-level flags: event risk, crowding, volatility regime, and drawdown exposure.",
+  },
+  {
+    name: "Fusion",
+    body: "Weighs the five inputs into a single directional bias — and explains the weighting.",
+  },
+];
+
+const STEPS = [
+  {
+    step: "01",
+    title: "Upload your holdings",
+    body: "Paste rows or drop a CSV — symbol, shares, cost basis. Under a minute, once.",
+  },
+  {
+    step: "02",
+    title: "The pipeline runs overnight",
+    body: "Six agents evaluate every position across three horizons and roll it up to a portfolio verdict.",
+  },
+  {
+    step: "03",
+    title: "Read your morning brief",
+    body: "Open the dashboard or your inbox: what changed, what to watch, and where the risk concentrated.",
   },
 ];
 
@@ -97,184 +106,531 @@ const PLANS = [
   {
     name: "Free",
     price: "$0",
+    tagline: "See whether the read is worth your morning.",
+    paymentEnv: null as string | null,
+    featured: false,
     bullets: [
       "1 portfolio · 10 positions",
       "Nightly evaluation",
       "1 on-demand refresh / day",
+      "Full multi-horizon brief",
     ],
   },
   {
     name: "Personal",
     price: "$19",
+    tagline: "For the book you actually check every day.",
+    paymentEnv:
+      process.env.NEXT_PUBLIC_PAYMENT_LINK_PERSONAL ||
+      process.env.NEXT_PUBLIC_PAYMENT_LINK ||
+      null,
+    featured: true,
     bullets: [
       "3 portfolios · 50 positions",
       "Morning email digest",
-      "3 refreshes / day · weight presets",
+      "3 refreshes / day",
+      "Weight presets",
     ],
   },
   {
     name: "Investor",
     price: "$39",
+    tagline: "Deeper history and exports for a managed book.",
+    paymentEnv:
+      process.env.NEXT_PUBLIC_PAYMENT_LINK_INVESTOR ||
+      process.env.NEXT_PUBLIC_PAYMENT_LINK ||
+      null,
+    featured: false,
     bullets: [
       "10 portfolios · 200 positions",
       "10 refreshes / day · priority queue",
-      "PDF brief · week-over-week compare",
+      "PDF brief export",
+      "Week-over-week compare",
     ],
   },
 ];
 
-export default function LandingPage() {
+const FAQS = [
+  {
+    q: "Is this financial advice?",
+    a: "No. SignalOS produces research summaries — directional bias, factor context, and risk flags generated by AI agents. It never tells you to buy or sell, and nothing here is personalized advice.",
+  },
+  {
+    q: "Do you connect to my brokerage?",
+    a: "No. You upload symbol, share count, and cost basis. There is no brokerage link, no order routing, and no read access to your accounts.",
+  },
+  {
+    q: "How often does it evaluate?",
+    a: "Once nightly for every portfolio, plus on-demand refreshes during the day. How many refreshes you get depends on your plan.",
+  },
+  {
+    q: "What happens when an agent has nothing to say?",
+    a: "It says so. A neutral read with low confidence is reported as exactly that rather than being dressed up as a signal.",
+  },
+  {
+    q: "Can I cancel?",
+    a: "Any time, from the billing portal in portfolio settings. Your data stays available on the Free tier.",
+  },
+];
+
+function CheckIcon() {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      className="mt-0.5 size-4 shrink-0 text-brand"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m4 10.5 4 4 8-9" />
+    </svg>
+  );
+}
+
+function Ticker() {
+  const row = [...TICKER, ...TICKER];
   return (
     <div
-      className={`${display.variable} ${body.variable} min-h-full text-slate-900`}
-      style={{ fontFamily: "var(--font-landing-body), system-ui, sans-serif" }}
+      className="relative overflow-hidden border-y border-line bg-surface/60 py-3"
+      aria-hidden="true"
     >
-      <div className="relative overflow-hidden bg-[linear-gradient(165deg,#e8f2f0_0%,#f4f7f6_38%,#dce8e6_72%,#c5d9d4_100%)]">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_20%_0%,rgba(15,118,110,0.14),transparent_50%),radial-gradient(ellipse_at_90%_20%,rgba(30,58,68,0.08),transparent_45%)]" />
-        <header className="relative z-10 px-6 py-5">
-          <div className="mx-auto flex max-w-6xl items-center justify-between">
-            <p
-              className="text-2xl font-semibold tracking-[-0.03em] text-slate-900 sm:text-3xl"
-              style={{ fontFamily: "var(--font-landing-display), Georgia, serif" }}
+      <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-24 bg-gradient-to-r from-background to-transparent" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-24 bg-gradient-to-l from-background to-transparent" />
+      <div className="flex w-max animate-marquee gap-8 pr-8">
+        {row.map((symbol, i) => (
+          <span
+            key={`${symbol}-${i}`}
+            className="flex items-center gap-2 font-mono text-xs tracking-wide text-subtle"
+          >
+            <span className="text-muted">{symbol}</span>
+            <span
+              className={
+                i % 3 === 0 ? "text-bear" : i % 3 === 1 ? "text-bull" : "text-subtle"
+              }
             >
-              SignalOS
-            </p>
-            <div className="flex items-center gap-4 text-sm">
-              <Link href="/login" className="text-slate-600 underline">
-                Sign in
-              </Link>
-              <Link
-                href="/signup?next=/v3/onboarding"
-                className="rounded-lg bg-teal-800 px-3 py-1.5 font-semibold text-white hover:bg-teal-700"
-              >
-                Sign up
-              </Link>
-            </div>
-          </div>
-        </header>
-
-        <section className="relative z-10 mx-auto grid max-w-6xl gap-12 px-6 pb-20 pt-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:pb-28 lg:pt-16">
-          <div>
-            <p
-              className="text-4xl font-semibold tracking-[-0.04em] text-slate-950 sm:text-5xl lg:text-[3.4rem] lg:leading-[1.08]"
-              style={{ fontFamily: "var(--font-landing-display), Georgia, serif" }}
-            >
-              SignalOS
-            </p>
-            <h1 className="mt-5 max-w-xl text-2xl font-medium leading-snug tracking-tight text-slate-800 sm:text-3xl">
-              Every morning, we tell you what to pay attention to on the stocks
-              you actually own.
-            </h1>
-            <p className="mt-4 max-w-lg text-base leading-7 text-slate-600">
-              Upload your holdings once. Get a multi-horizon research brief —
-              directional bias, factors, and portfolio risk — not buy/sell advice.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                href="/v3/demo"
-                className="rounded-lg bg-teal-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-700"
-              >
-                Try the demo portfolio
-              </Link>
-              <Link
-                href="/signup?next=/v3/onboarding"
-                className="rounded-lg border border-slate-800/20 bg-white/70 px-5 py-2.5 text-sm font-semibold text-slate-800 backdrop-blur hover:bg-white"
-              >
-                Sign up
-              </Link>
-            </div>
-          </div>
-          <ProductFlowMock />
-        </section>
+              {i % 3 === 0 ? "lean bearish" : i % 3 === 1 ? "bullish" : "neutral"}
+            </span>
+          </span>
+        ))}
       </div>
+    </div>
+  );
+}
 
-      <main className="bg-[#f7faf9]">
-        <section className="mx-auto max-w-6xl px-6 py-16">
-          <div className="grid gap-10 md:grid-cols-3">
-            {TILES.map((tile) => (
-              <div key={tile.title}>
-                <h2
-                  className="text-xl font-semibold tracking-tight text-slate-900"
-                  style={{
-                    fontFamily: "var(--font-landing-display), Georgia, serif",
-                  }}
+export default function LandingPage() {
+  return (
+    <div className="flex flex-1 flex-col bg-background">
+      {/* ---------------------------------------------------------------- nav */}
+      <header className="sticky top-0 z-50 border-b border-line/70 glass">
+        <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-6">
+          <Link href="/" aria-label="SignalOS home">
+            <Wordmark />
+          </Link>
+
+          <div className="hidden items-center gap-1 md:flex">
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="rounded-lg px-3 py-1.5 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-foreground"
+              >
+                {link.label}
+              </a>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link
+              href="/login"
+              className="hidden rounded-lg px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:text-foreground sm:block"
+            >
+              Sign in
+            </Link>
+            <ButtonLink href="/signup?next=/v3/onboarding" size="sm" variant="accent">
+              Get started
+            </ButtonLink>
+          </div>
+        </nav>
+      </header>
+
+      <main className="flex-1">
+        {/* -------------------------------------------------------------- hero */}
+        <section className="relative overflow-hidden">
+          <div className="grid-backdrop pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_70%_60%_at_50%_0%,black,transparent)]" />
+          <div className="pointer-events-none absolute -top-40 left-1/2 h-[420px] w-[820px] -translate-x-1/2 animate-drift rounded-full bg-[radial-gradient(ellipse_at_center,color-mix(in_srgb,var(--brand)_22%,transparent),transparent_70%)] blur-3xl" />
+
+          <div className="relative mx-auto grid max-w-6xl gap-14 px-5 pb-20 pt-16 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-10 lg:pb-28 lg:pt-24">
+            <div className="animate-fade-up">
+              <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-muted shadow-card">
+                <span className="relative flex size-1.5">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-bull opacity-70" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-bull" />
+                </span>
+                Six agents · three horizons · one brief
+              </span>
+
+              <h1 className="mt-6 text-balance text-4xl font-semibold leading-[1.06] tracking-[-0.035em] text-foreground sm:text-5xl lg:text-[3.5rem]">
+                Every morning, we tell you what to pay attention to — on the
+                stocks you actually own.
+              </h1>
+
+              <p className="mt-5 max-w-xl text-pretty text-base leading-7 text-muted sm:text-lg">
+                Upload your holdings once. SignalOS runs a six-agent research
+                pipeline overnight and hands back a multi-horizon brief —
+                directional bias, the factors behind it, and portfolio-level
+                risk. Not buy/sell calls.
+              </p>
+
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <ButtonLink href="/v3/demo" size="lg" variant="accent">
+                  Try the demo portfolio
+                </ButtonLink>
+                <ButtonLink
+                  href="/signup?next=/v3/onboarding"
+                  size="lg"
+                  variant="outline"
                 >
-                  {tile.title}
-                </h2>
-                <p className="mt-3 text-sm leading-6 text-slate-600">
-                  {tile.body}
+                  Create a free account
+                </ButtonLink>
+              </div>
+
+              <dl className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-line pt-6">
+                {[
+                  ["6", "research agents"],
+                  ["3", "time horizons"],
+                  ["1", "morning brief"],
+                ].map(([value, label]) => (
+                  <div key={label}>
+                    <dt className="font-mono text-2xl font-semibold text-foreground">
+                      {value}
+                    </dt>
+                    <dd className="mt-0.5 text-xs leading-4 text-subtle">
+                      {label}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            <AppPreview className="lg:-mr-4" />
+          </div>
+        </section>
+
+        <Ticker />
+
+        {/* ---------------------------------------------------------- features */}
+        <section id="product" className="mx-auto max-w-6xl px-5 py-20 sm:px-6 lg:py-28">
+          <Eyebrow>What you get</Eyebrow>
+          <h2 className="mt-3 max-w-2xl text-3xl font-semibold tracking-[-0.03em] text-foreground sm:text-4xl">
+            A research desk that only cares about your book.
+          </h2>
+          <p className="mt-4 max-w-2xl text-base leading-7 text-muted">
+            Most tools give you a firehose and let you sort it out. SignalOS
+            starts from your positions and works outward.
+          </p>
+
+          <div className="mt-12 grid gap-4 lg:grid-cols-6">
+            {FEATURES.map((feature) => (
+              <div
+                key={feature.title}
+                className={`group relative overflow-hidden rounded-2xl border border-line bg-surface p-6 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop ${feature.span}`}
+              >
+                <div className="pointer-events-none absolute -right-16 -top-16 size-40 rounded-full bg-brand/8 opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-100" />
+                <h3 className="text-lg font-semibold tracking-[-0.01em] text-foreground">
+                  {feature.title}
+                </h3>
+                <p className="mt-2.5 text-sm leading-6 text-muted">
+                  {feature.body}
                 </p>
               </div>
             ))}
           </div>
         </section>
 
-        <section className="border-y border-slate-200/80 bg-white px-6 py-16">
+        {/* ------------------------------------------------------------ agents */}
+        <section
+          id="agents"
+          className="border-y border-line bg-surface-2/50 px-5 py-20 sm:px-6 lg:py-28"
+        >
           <div className="mx-auto max-w-6xl">
-            <h2
-              className="text-2xl font-semibold tracking-tight text-slate-900"
-              style={{
-                fontFamily: "var(--font-landing-display), Georgia, serif",
-              }}
-            >
-              Pricing
+            <Eyebrow>The pipeline</Eyebrow>
+            <h2 className="mt-3 max-w-2xl text-3xl font-semibold tracking-[-0.03em] text-foreground sm:text-4xl">
+              Six specialists, then a referee.
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Start free. Upgrade when you need more positions, refreshes, or
-              the morning digest.
+            <p className="mt-4 max-w-2xl text-base leading-7 text-muted">
+              Each agent has one job and reports its own confidence. Fusion
+              reconciles them into a single directional read — and shows you
+              which inputs carried the weight.
             </p>
-            <div className="mt-8 grid gap-6 sm:grid-cols-3">
-              {PLANS.map((plan) => (
+
+            <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
+              {AGENTS.map((agent, i) => (
                 <div
-                  key={plan.name}
-                  className="border-t-2 border-teal-800/30 pt-4"
+                  key={agent.name}
+                  className="group bg-surface p-6 transition-colors hover:bg-elevated"
                 >
-                  <p className="text-sm font-medium uppercase tracking-[0.14em] text-slate-500">
-                    {plan.name}
-                  </p>
-                  <p className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">
-                    {plan.price}
-                    <span className="text-base font-normal text-slate-500">
-                      /mo
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-8 items-center justify-center rounded-lg border border-line bg-surface-2 font-mono text-xs font-semibold text-brand transition-colors group-hover:border-brand/40">
+                      {String(i + 1).padStart(2, "0")}
                     </span>
+                    <h3 className="text-sm font-semibold text-foreground">
+                      {agent.name}
+                    </h3>
+                  </div>
+                  <p className="mt-3 text-sm leading-6 text-muted">
+                    {agent.body}
                   </p>
-                  <ul className="mt-4 space-y-2 text-sm text-slate-600">
-                    {plan.bullets.map((b) => (
-                      <li key={b}>· {b}</li>
-                    ))}
-                  </ul>
-                  {plan.name !== "Free" &&
-                  process.env.NEXT_PUBLIC_PAYMENT_LINK ? (
-                    <a
-                      href={process.env.NEXT_PUBLIC_PAYMENT_LINK}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-5 inline-block text-sm font-semibold text-teal-800 underline"
-                    >
-                      Upgrade with Stripe
-                    </a>
-                  ) : null}
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        <section className="mx-auto max-w-6xl px-6 py-12 text-center">
-          <ComplianceDisclaimer className="mx-auto max-w-2xl text-xs leading-5 text-slate-500" />
-          <p className="mt-6 text-sm text-slate-500">
-            Looking for the classic signal dashboard?{" "}
-            <Link href="/dashboard" className="font-medium text-teal-800 underline">
-              Open v1
-            </Link>{" "}
-            or{" "}
-            <Link href="/login" className="font-medium text-teal-800 underline">
-              sign in
-            </Link>
-            .
-          </p>
+        {/* --------------------------------------------------------- how it works */}
+        <section id="how" className="mx-auto max-w-6xl px-5 py-20 sm:px-6 lg:py-28">
+          <Eyebrow>How it works</Eyebrow>
+          <h2 className="mt-3 max-w-2xl text-3xl font-semibold tracking-[-0.03em] text-foreground sm:text-4xl">
+            Set it up once. Read it every morning.
+          </h2>
+
+          <ol className="mt-12 grid gap-6 md:grid-cols-3">
+            {STEPS.map((item, i) => (
+              <li key={item.step} className="relative">
+                {i < STEPS.length - 1 ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-[3.25rem] top-5 hidden h-px w-[calc(100%-2.5rem)] bg-gradient-to-r from-line to-transparent md:block"
+                  />
+                ) : null}
+                <div className="flex size-10 items-center justify-center rounded-xl border border-line bg-surface font-mono text-xs font-semibold text-brand shadow-card">
+                  {item.step}
+                </div>
+                <h3 className="mt-5 text-base font-semibold text-foreground">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-muted">{item.body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* ----------------------------------------------------------- pricing */}
+        <section
+          id="pricing"
+          className="border-y border-line bg-surface-2/50 px-5 py-20 sm:px-6 lg:py-28"
+        >
+          <div className="mx-auto max-w-6xl">
+            <div className="max-w-2xl">
+              <Eyebrow>Pricing</Eyebrow>
+              <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-foreground sm:text-4xl">
+                Start free. Upgrade when the brief earns it.
+              </h2>
+              <p className="mt-4 text-base leading-7 text-muted">
+                Every plan runs the full six-agent pipeline. Paid tiers add
+                positions, refreshes, and delivery.
+              </p>
+            </div>
+
+            <div className="mt-12 grid gap-5 md:grid-cols-3">
+              {PLANS.map((plan) => (
+                <div
+                  key={plan.name}
+                  className={`relative flex flex-col rounded-2xl border p-6 transition-all duration-200 ${
+                    plan.featured
+                      ? "border-brand/40 bg-surface shadow-glow"
+                      : "border-line bg-surface shadow-card hover:border-line-strong hover:shadow-pop"
+                  }`}
+                >
+                  {plan.featured ? (
+                    <span className="absolute -top-2.5 left-6 rounded-full bg-brand px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-ink">
+                      Most popular
+                    </span>
+                  ) : null}
+
+                  <h3 className="text-sm font-semibold uppercase tracking-[0.12em] text-muted">
+                    {plan.name}
+                  </h3>
+                  <p className="mt-3 font-mono text-4xl font-semibold tracking-tight text-foreground">
+                    {plan.price}
+                    <span className="font-sans text-sm font-normal text-subtle">
+                      /mo
+                    </span>
+                  </p>
+                  <p className="mt-2 text-sm leading-6 text-muted">
+                    {plan.tagline}
+                  </p>
+
+                  <ul className="mt-6 flex-1 space-y-2.5">
+                    {plan.bullets.map((bullet) => (
+                      <li
+                        key={bullet}
+                        className="flex gap-2.5 text-sm leading-6 text-muted"
+                      >
+                        <CheckIcon />
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="mt-7">
+                    {plan.name === "Free" ? (
+                      <ButtonLink
+                        href="/signup?next=/v3/onboarding"
+                        variant="outline"
+                        className="w-full"
+                      >
+                        Start free
+                      </ButtonLink>
+                    ) : plan.paymentEnv ? (
+                      <ButtonLink
+                        href={plan.paymentEnv}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        variant={plan.featured ? "accent" : "outline"}
+                        className="w-full"
+                      >
+                        Upgrade with Stripe
+                      </ButtonLink>
+                    ) : (
+                      <ButtonLink
+                        href="/signup?next=/v3/onboarding"
+                        variant={plan.featured ? "accent" : "outline"}
+                        className="w-full"
+                      >
+                        Choose {plan.name}
+                      </ButtonLink>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* --------------------------------------------------------------- faq */}
+        <section id="faq" className="mx-auto max-w-3xl px-5 py-20 sm:px-6 lg:py-28">
+          <Eyebrow>FAQ</Eyebrow>
+          <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-foreground sm:text-4xl">
+            The questions people actually ask.
+          </h2>
+
+          <div className="mt-10 divide-y divide-line border-y border-line">
+            {FAQS.map((faq) => (
+              <details key={faq.q} className="group py-5">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left text-base font-medium text-foreground marker:content-none">
+                  {faq.q}
+                  <span
+                    aria-hidden="true"
+                    className="grid size-6 shrink-0 place-items-center rounded-full border border-line text-muted transition-transform duration-200 group-open:rotate-45"
+                  >
+                    <svg viewBox="0 0 12 12" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                      <path d="M6 2v8M2 6h8" />
+                    </svg>
+                  </span>
+                </summary>
+                <p className="mt-3 pr-10 text-sm leading-6 text-muted">
+                  {faq.a}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        {/* --------------------------------------------------------------- cta */}
+        <section className="px-5 pb-20 sm:px-6 lg:pb-28">
+          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl border border-line bg-surface px-6 py-16 text-center shadow-card sm:px-12">
+            <div className="grid-backdrop pointer-events-none absolute inset-0 opacity-70" />
+            <div className="pointer-events-none absolute -bottom-32 left-1/2 h-64 w-[560px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,color-mix(in_srgb,var(--brand)_26%,transparent),transparent_70%)] blur-3xl" />
+            <div className="relative">
+              <h2 className="mx-auto max-w-2xl text-balance text-3xl font-semibold tracking-[-0.03em] text-foreground sm:text-4xl">
+                Tomorrow morning, know what moved and why.
+              </h2>
+              <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-muted">
+                Upload your holdings in under a minute. The first evaluation
+                runs immediately.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                <ButtonLink
+                  href="/signup?next=/v3/onboarding"
+                  size="lg"
+                  variant="accent"
+                >
+                  Create a free account
+                </ButtonLink>
+                <ButtonLink href="/v3/demo" size="lg" variant="outline">
+                  Browse the demo first
+                </ButtonLink>
+              </div>
+            </div>
+          </div>
         </section>
       </main>
+
+      {/* ------------------------------------------------------------- footer */}
+      <footer className="border-t border-line bg-surface">
+        <div className="mx-auto max-w-6xl px-5 py-12 sm:px-6">
+          <div className="flex flex-wrap items-start justify-between gap-8">
+            <div className="max-w-xs">
+              <Wordmark />
+              <p className="mt-3 text-sm leading-6 text-muted">
+                AI market-intelligence for the portfolio you already hold.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-12">
+              <div>
+                <Eyebrow>Product</Eyebrow>
+                <ul className="mt-3 space-y-2 text-sm">
+                  <li>
+                    <Link href="/v3/demo" className="text-muted hover:text-foreground">
+                      Demo portfolio
+                    </Link>
+                  </li>
+                  <li>
+                    <a href="#pricing" className="text-muted hover:text-foreground">
+                      Pricing
+                    </a>
+                  </li>
+                  <li>
+                    <a href="#agents" className="text-muted hover:text-foreground">
+                      Agents
+                    </a>
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <Eyebrow>Account</Eyebrow>
+                <ul className="mt-3 space-y-2 text-sm">
+                  <li>
+                    <Link href="/login" className="text-muted hover:text-foreground">
+                      Sign in
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/signup?next=/v3/onboarding"
+                      className="text-muted hover:text-foreground"
+                    >
+                      Sign up
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-10 border-t border-line pt-6">
+            <ComplianceDisclaimer className="max-w-3xl text-xs leading-5 text-subtle" />
+            <p className="mt-4 text-xs text-subtle">
+              © {new Date().getFullYear()} SignalOS. Research tooling, not
+              investment advice.
+            </p>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

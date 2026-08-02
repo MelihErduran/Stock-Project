@@ -3,6 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import {
+  Alert,
+  ButtonLink,
+  Card,
+  Eyebrow,
+  Skeleton,
+  ThemeToggle,
+  Wordmark,
+} from "@/components/ui";
 import { fetchEvidence, fetchMe } from "@/lib/api";
 import type { Evidence, User } from "@/types/signals";
 
@@ -16,17 +25,17 @@ function MetricCard({
   sublabel?: string;
 }) {
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950">
-      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-        {label}
-      </p>
-      <p className="mt-2 text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
+    <Card className="transition-colors hover:border-line-strong">
+      <Eyebrow>{label}</Eyebrow>
+      <p className="mt-2 font-mono text-3xl font-semibold tracking-tight text-foreground tnum">
         {value}
       </p>
       {sublabel ? (
-        <p className="mt-1 text-sm text-zinc-500">{sublabel}</p>
+        <p className="mt-1 truncate text-xs text-subtle" title={sublabel}>
+          {sublabel}
+        </p>
       ) : null}
-    </div>
+    </Card>
   );
 }
 
@@ -76,24 +85,29 @@ export default function V3AdminEvidencePage() {
 
   if (loading) {
     return (
-      <div className="px-6 py-16 text-center text-sm text-zinc-500">
-        Loading evidence…
+      <div className="mx-auto max-w-7xl px-5 py-10 sm:px-6">
+        <Skeleton className="h-12 w-64 rounded-xl" />
+        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 rounded-2xl" />
+          ))}
+        </div>
       </div>
     );
   }
 
   if (forbidden) {
     return (
-      <div className="mx-auto max-w-lg px-6 py-16 text-center">
-        <h1 className="text-xl font-semibold text-zinc-950 dark:text-zinc-50">
-          Forbidden
-        </h1>
-        <p className="mt-2 text-sm text-zinc-500">
+      <div className="mx-auto max-w-lg px-6 py-24 text-center">
+        <h1 className="text-xl font-semibold text-foreground">Forbidden</h1>
+        <p className="mt-2 text-sm text-muted">
           Admin role required to view evidence metrics.
         </p>
-        <Link href="/v3/dashboard" className="mt-4 inline-block text-sm underline">
-          Back to dashboard
-        </Link>
+        <div className="mt-6">
+          <ButtonLink href="/v3/dashboard" variant="outline">
+            Back to dashboard
+          </ButtonLink>
+        </div>
       </div>
     );
   }
@@ -103,49 +117,44 @@ export default function V3AdminEvidencePage() {
     : "—";
 
   return (
-    <div className="min-h-full bg-zinc-50 px-6 py-8 font-sans dark:bg-black">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
-              SignalOS · Admin Evidence
-            </p>
-            <h1 className="mt-1 text-2xl font-semibold text-zinc-950 dark:text-zinc-50">
-              Operations dashboard
+    <div className="flex-1 bg-background">
+      <header className="sticky top-0 z-40 border-b border-line glass">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-5 sm:px-6">
+          <div className="flex items-center gap-3">
+            <Link href="/v3/dashboard" aria-label="SignalOS dashboard">
+              <Wordmark />
+            </Link>
+            <span aria-hidden="true" className="hidden h-5 w-px bg-line sm:block" />
+            <h1 className="hidden text-sm font-medium text-muted sm:block">
+              Operations evidence
             </h1>
-            {user ? (
-              <p className="mt-1 text-sm text-zinc-500">{user.email}</p>
-            ) : null}
           </div>
-          <div className="flex gap-4 text-sm">
-            <Link
-              href="/v3/dashboard"
-              className="font-medium text-zinc-600 underline dark:text-zinc-400"
-            >
+          <div className="flex items-center gap-2">
+            {user ? (
+              <span className="hidden text-xs text-subtle lg:inline">
+                {user.email}
+              </span>
+            ) : null}
+            <ThemeToggle />
+            <ButtonLink href="/v3/dashboard" variant="outline" size="sm">
               Dashboard
-            </Link>
-            <Link
-              href="/evidence"
-              className="font-medium text-zinc-600 underline dark:text-zinc-400"
-            >
-              Classic evidence
-            </Link>
+            </ButtonLink>
           </div>
         </div>
+      </header>
 
+      <main className="mx-auto max-w-7xl px-5 py-8 sm:px-6">
         {error ? (
-          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <Alert tone="error" className="mb-6">
             {error}
-          </div>
+          </Alert>
         ) : null}
 
         {evidence ? (
-          <>
-            <section className="mb-8">
-              <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-zinc-500">
-                v1 operations
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-10">
+            <section>
+              <Eyebrow>v1 operations</Eyebrow>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <MetricCard
                   label="Agent runs today"
                   value={evidence.agent_runs_today}
@@ -181,11 +190,9 @@ export default function V3AdminEvidencePage() {
               </div>
             </section>
 
-            <section className="mb-8">
-              <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-zinc-500">
-                v3 portfolio evaluator
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <section>
+              <Eyebrow>v3 portfolio evaluator</Eyebrow>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <MetricCard
                   label="Active portfolios"
                   value={evidence.v3_active_portfolios ?? 0}
@@ -225,9 +232,9 @@ export default function V3AdminEvidencePage() {
                 />
               </div>
             </section>
-          </>
+          </div>
         ) : null}
-      </div>
+      </main>
     </div>
   );
 }

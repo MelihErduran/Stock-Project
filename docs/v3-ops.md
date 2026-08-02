@@ -114,9 +114,17 @@ Health: `curl -fsS http://localhost:8000/ready`
 
 - **Free:** 1 portfolio × 10 positions, 1 refresh/day, no digest, fallback agents, balanced preset only
 - **Personal ($19):** 3 × 50, 3 refreshes, digest, live agents, weight presets
-- **Investor ($39):** 10 × 200, 10 refreshes, priority queue
+- **Investor ($39):** 10 × 200, 10 refreshes, priority queue, PDF brief, week-over-week
 
-Payment: set `NEXT_PUBLIC_PAYMENT_LINK` to your Stripe Payment Link.
+Payment links: `NEXT_PUBLIC_PAYMENT_LINK_PERSONAL` / `NEXT_PUBLIC_PAYMENT_LINK_INVESTOR` (fallback `NEXT_PUBLIC_PAYMENT_LINK`).
+
+Plan sync: configure `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and price IDs (`STRIPE_PRICE_PERSONAL` / `STRIPE_PRICE_INVESTOR`). Point Stripe webhooks to `POST /webhooks/stripe`. Users manage/cancel via Customer Portal (`POST /v3/billing/portal`).
+
+Pass `client_reference_id=<user_uuid>` (and optionally `prefilled_email`) on Payment Links so checkout maps to the right account.
+
+## Post-MVP
+
+See [post-mvp-roadmap.md](post-mvp-roadmap.md) for broker link, multi-lot, correlation matrix, and market-data vendor swap.
 
 ## Smoke & CI
 

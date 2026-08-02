@@ -1,6 +1,8 @@
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi.responses import Response
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -21,14 +23,51 @@ from app.schemas.snapshot import (
     SnapshotStatusResponse,
     SnapshotSummaryResponse,
 )
+from app.services.entitlements import get_entitlements
+from app.services.morning_digest import preview_morning_digest
+from app.services.pdf_brief import digest_content_to_pdf
 from app.services.portfolio_evaluator import (
     cancel_portfolio_refresh,
     enqueue_portfolio_refresh,
     process_evaluation_job,
 )
 from app.services.refresh_quota import QuotaExceeded, consume_manual_refresh
+from app.services.wow_compare import compare_week_over_week
 
 router = APIRouter(tags=["v3-snapshots"])
+
+
+class WowPositionDeltaResponse(BaseModel):
+    symbol: str
+    position_id: UUID | None
+    bias_5d_current: str | None
+    bias_5d_prior: str | None
+    bias_changed: bool
+    attention_current: int | None
+    attention_prior: int | None
+
+
+class WowCompareResponse(BaseModel):
+    current_snapshot_id: UUID
+    prior_snapshot_id: UUID | None
+    current_date: str
+    prior_date: str | None
+    total_value_current: float | None
+    total_value_prior: float | None
+    total_value_delta: float | None
+    total_value_delta_pct: float | None
+    day_pnl_current: float | None
+    day_pnl_prior: float | None
+    verdict_current: str | None
+    verdict_prior: str | None
+    position_deltas: list[WowPositionDeltaResponse]
+    summary: str
+
+
+def _dec(value) -> float | None:
+    if value is None:
+        return None
+    return float(value)
 
 
 def _run_evaluation_job(job_id: UUID) -> None:
@@ -139,6 +178,91 @@ def list_snapshots(
         .limit(limit)
     ).all()
     return [SnapshotSummaryResponse.model_validate(row) for row in rows]
+
+
+@router.get(
+    "/v3/portfolios/{portfolio_id}/brief.pdf",
+)
+def export_brief_pdf(
+    portfolio_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Investor: PDF export of the current morning brief."""
+    ents = get_entitlements(user.plan, role=user.role)
+    if not ents.pdf_export_allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="PDF brief export requires the Investor plan.",
+        )
+    portfolio = _get_owned_portfolio(
+        db, portfolio_id=portfolio_id, user_id=user.id, with_positions=True
+    )
+    content = preview_morning_digest(db, portfolio=portfolio)
+    if content is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No completed snapshot available to export a brief.",
+        )
+    pdf = digest_content_to_pdf(content)
+    filename = f"signalos-brief-{content.local_date.isoformat()}.pdf"
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get(
+    "/v3/portfolios/{portfolio_id}/week-over-week",
+    response_model=WowCompareResponse,
+)
+def week_over_week(
+    portfolio_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> WowCompareResponse:
+    """Investor: compare latest snapshot to ~7 days earlier."""
+    ents = get_entitlements(user.plan, role=user.role)
+    if not ents.week_over_week_allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Week-over-week compare requires the Investor plan.",
+        )
+    _get_owned_portfolio(db, portfolio_id=portfolio_id, user_id=user.id)
+    result = compare_week_over_week(db, portfolio_id=portfolio_id)
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No completed snapshots available for comparison.",
+        )
+    return WowCompareResponse(
+        current_snapshot_id=result.current_snapshot_id,
+        prior_snapshot_id=result.prior_snapshot_id,
+        current_date=result.current_date.isoformat(),
+        prior_date=result.prior_date.isoformat() if result.prior_date else None,
+        total_value_current=_dec(result.total_value_current),
+        total_value_prior=_dec(result.total_value_prior),
+        total_value_delta=_dec(result.total_value_delta),
+        total_value_delta_pct=_dec(result.total_value_delta_pct),
+        day_pnl_current=_dec(result.day_pnl_current),
+        day_pnl_prior=_dec(result.day_pnl_prior),
+        verdict_current=result.verdict_current,
+        verdict_prior=result.verdict_prior,
+        position_deltas=[
+            WowPositionDeltaResponse(
+                symbol=d.symbol,
+                position_id=d.position_id,
+                bias_5d_current=d.bias_5d_current,
+                bias_5d_prior=d.bias_5d_prior,
+                bias_changed=d.bias_changed,
+                attention_current=d.attention_current,
+                attention_prior=d.attention_prior,
+            )
+            for d in result.position_deltas
+        ],
+        summary=result.summary,
+    )
 
 
 @router.get(

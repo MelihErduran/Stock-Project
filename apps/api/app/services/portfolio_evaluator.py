@@ -60,6 +60,62 @@ def next_snapshot_revision(
     return int(current or 0) + 1
 
 
+_COPY_EVAL_FIELDS = (
+    "current_price",
+    "day_change_pct",
+    "unrealized_pnl_pct",
+    "bias_1d",
+    "confidence_1d",
+    "bias_5d",
+    "confidence_5d",
+    "bias_20d",
+    "confidence_20d",
+    "attention_score",
+    "bias_change_1d",
+    "bias_change_5d",
+    "bias_change_20d",
+    "driver_change",
+    "new_risk_flags",
+    "technical_json",
+    "news_json",
+    "macro_json",
+    "fundamentals_json",
+    "risk_json",
+    "fusion_1d_json",
+    "fusion_5d_json",
+    "fusion_20d_json",
+    "card_summary",
+    "what_to_watch",
+)
+
+
+def _latest_done_evaluations_by_position(
+    db: Session, *, portfolio_id: uuid.UUID
+) -> dict[uuid.UUID, PositionEvaluation]:
+    """Most recent done evaluation per position across prior snapshots."""
+    snapshots = db.scalars(
+        select(PortfolioSnapshot)
+        .where(
+            PortfolioSnapshot.portfolio_id == portfolio_id,
+            PortfolioSnapshot.status == "done",
+        )
+        .options(selectinload(PortfolioSnapshot.position_evaluations))
+        .order_by(
+            PortfolioSnapshot.snapshot_date.desc(),
+            PortfolioSnapshot.revision.desc(),
+        )
+        .limit(5)
+    ).all()
+    by_position: dict[uuid.UUID, PositionEvaluation] = {}
+    for snap in snapshots:
+        for evaluation in list(snap.position_evaluations):
+            if evaluation.status != "done":
+                continue
+            if evaluation.position_id not in by_position:
+                by_position[evaluation.position_id] = evaluation
+    return by_position
+
+
 def enqueue_portfolio_refresh(
     db: Session,
     *,
@@ -69,8 +125,15 @@ def enqueue_portfolio_refresh(
     idempotency_key: str | None = None,
     snapshot_date: date | None = None,
     plan: str | None = None,
+    reevaluate_position_ids: set[uuid.UUID] | None = None,
 ) -> tuple[PortfolioSnapshot, EvaluationJob]:
-    """Create a snapshot + queued job. Nightly uses a stable idempotency key."""
+    """Create a snapshot + queued job. Nightly uses a stable idempotency key.
+
+    When ``reevaluate_position_ids`` is set (position add/update/delete), only
+    those positions are marked pending; other current positions are copied from
+    the latest done snapshot so portfolio metrics stay complete (DoD #5).
+    Pass an empty set to only rebuild metrics from prior evaluations.
+    """
     day = snapshot_date or et_today()
 
     if idempotency_key is None:
@@ -122,15 +185,47 @@ def enqueue_portfolio_refresh(
     db.add(snapshot)
     db.flush()
 
-    for position in positions:
-        db.add(
-            PositionEvaluation(
-                portfolio_snapshot_id=snapshot.id,
-                position_id=position.id,
-                symbol=position.symbol,
-                status="pending",
-            )
+    prior_by_position: dict[uuid.UUID, PositionEvaluation] = {}
+    if reevaluate_position_ids is not None:
+        prior_by_position = _latest_done_evaluations_by_position(
+            db, portfolio_id=portfolio.id
         )
+
+    for position in positions:
+        if reevaluate_position_ids is None or position.id in reevaluate_position_ids:
+            db.add(
+                PositionEvaluation(
+                    portfolio_snapshot_id=snapshot.id,
+                    position_id=position.id,
+                    symbol=position.symbol,
+                    status="pending",
+                )
+            )
+            continue
+
+        prior = prior_by_position.get(position.id)
+        if prior is None:
+            db.add(
+                PositionEvaluation(
+                    portfolio_snapshot_id=snapshot.id,
+                    position_id=position.id,
+                    symbol=position.symbol,
+                    status="pending",
+                )
+            )
+            continue
+
+        copied = PositionEvaluation(
+            portfolio_snapshot_id=snapshot.id,
+            position_id=position.id,
+            symbol=position.symbol,
+            status="done",
+            evaluated_at=prior.evaluated_at,
+            error=None,
+        )
+        for field in _COPY_EVAL_FIELDS:
+            setattr(copied, field, getattr(prior, field))
+        db.add(copied)
 
     job = EvaluationJob(
         portfolio_id=portfolio.id,
@@ -145,6 +240,25 @@ def enqueue_portfolio_refresh(
     db.refresh(snapshot)
     db.refresh(job)
     return snapshot, job
+
+
+def enqueue_position_change_reeval(
+    db: Session,
+    *,
+    portfolio: Portfolio,
+    plan: str | None,
+    changed_position_ids: set[uuid.UUID] | None = None,
+) -> tuple[PortfolioSnapshot, EvaluationJob]:
+    """Immediate incremental re-eval after position create/update/delete."""
+    return enqueue_portfolio_refresh(
+        db,
+        portfolio=portfolio,
+        trigger="position_added",
+        plan=plan,
+        reevaluate_position_ids=(
+            set() if changed_position_ids is None else set(changed_position_ids)
+        ),
+    )
 
 
 def cancel_portfolio_refresh(
@@ -288,8 +402,13 @@ def _sanitize_position_evaluation(
             )
 
 
-def _apply_multi_horizon(evaluation: PositionEvaluation, *, result) -> None:
-    from agents.fusion_weights import BALANCED_HORIZON_WEIGHTS
+def _apply_multi_horizon(
+    evaluation: PositionEvaluation,
+    *,
+    result,
+    weight_preset: str = "balanced",
+) -> None:
+    from agents.fusion_weights import weights_for_preset
     from agents.horizon_explanation import apply_horizon_explanations
 
     # Always rewrite explanations so cache hits / LLM copy-paste can't show
@@ -305,7 +424,7 @@ def _apply_multi_horizon(evaluation: PositionEvaluation, *, result) -> None:
         macro=result.macro,
         fundamentals=result.fundamentals,
         risk=result.risk,
-        weights=BALANCED_HORIZON_WEIGHTS,
+        weights=weights_for_preset(weight_preset),
     )
     fusion_1d = fusions["1d"]
     fusion_5d = fusions["5d"]
@@ -458,7 +577,10 @@ def _evaluate_one_position(
     api_key: str | None,
     model: str,
     llm_provider: str,
+    weight_preset: str = "balanced",
 ) -> None:
+    from agents.fusion_weights import weights_for_preset
+
     evaluation.status = "running"
     evaluation.evaluated_at = datetime.now(timezone.utc)
     db.commit()
@@ -466,6 +588,7 @@ def _evaluate_one_position(
     try:
         latest = fetch_latest_daily_bar(position.symbol)
         evaluation_date = snapshot.snapshot_date
+        preset = weight_preset or "balanced"
         cached = load_cached_multi_horizon(
             symbol=position.symbol,
             evaluation_date=evaluation_date,
@@ -473,6 +596,7 @@ def _evaluate_one_position(
             provider=llm_provider,
             prompt_version=MULTI_HORIZON_PROMPT_VERSION,
             model=model,
+            weight_preset=preset,
         )
         if cached is not None:
             result = cached
@@ -487,6 +611,7 @@ def _evaluate_one_position(
                 api_key=api_key,
                 model=model,
                 llm_provider=llm_provider,
+                horizon_weights=weights_for_preset(preset),
                 allow_fallback=False,
             )
             save_cached_multi_horizon(
@@ -497,6 +622,7 @@ def _evaluate_one_position(
                 result=result,
                 prompt_version=MULTI_HORIZON_PROMPT_VERSION,
                 model=model,
+                weight_preset=preset,
             )
             snapshot.cache_misses += 1
 
@@ -512,7 +638,7 @@ def _evaluate_one_position(
             cost_basis=position.cost_basis_per_share,
             current_price=price,
         )
-        _apply_multi_horizon(evaluation, result=result)
+        _apply_multi_horizon(evaluation, result=result, weight_preset=preset)
         _apply_day_over_day(
             db,
             evaluation=evaluation,
@@ -647,6 +773,13 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
             cancelled = True
             break
 
+        # Incremental jobs copy prior done rows; skip re-running those.
+        if evaluation.status == "done":
+            done += 1
+            snapshot.positions_done = done + failed
+            db.commit()
+            continue
+
         position = positions_by_id.get(evaluation.position_id)
         if position is None:
             evaluation.status = "failed"
@@ -667,6 +800,7 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
                 api_key=api_key,
                 model=model,
                 llm_provider=llm_provider,
+                weight_preset=getattr(portfolio, "weight_preset", None) or "balanced",
             )
             # Persist done/failed before refresh — otherwise refresh(snapshot)
             # expires the evaluation and reloads the prior "running" row.
@@ -756,6 +890,25 @@ def process_evaluation_job(db: Session, job_id: uuid.UUID) -> PortfolioSnapshot 
                 context=f"portfolio_agent snapshot={snapshot.id}",
                 portfolio_id=snapshot.portfolio_id,
             )
+            from app.services.flag_labels import humanize_flag_text
+
+            payload = snapshot.portfolio_agent_json
+            if isinstance(payload, dict):
+                if isinstance(payload.get("headline"), str):
+                    payload["headline"] = humanize_flag_text(payload["headline"])
+                sections = payload.get("sections")
+                if isinstance(sections, dict):
+                    for key, value in list(sections.items()):
+                        if isinstance(value, str):
+                            sections[key] = humanize_flag_text(value)
+                        elif isinstance(value, list):
+                            sections[key] = [
+                                humanize_flag_text(item)
+                                if isinstance(item, str)
+                                else item
+                                for item in value
+                            ]
+                snapshot.portfolio_agent_json = payload
         except Exception as exc:
             logger.exception("portfolio agent failed for snapshot %s", snapshot.id)
             snapshot.portfolio_agent_json = None

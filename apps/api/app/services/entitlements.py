@@ -35,6 +35,8 @@ class Entitlements:
     live_agents: bool
     priority_queue: bool
     weight_presets_allowed: bool
+    pdf_export_allowed: bool
+    week_over_week_allowed: bool
 
 
 _TIER: dict[str, Entitlements] = {
@@ -47,6 +49,8 @@ _TIER: dict[str, Entitlements] = {
         live_agents=False,
         priority_queue=False,
         weight_presets_allowed=False,
+        pdf_export_allowed=False,
+        week_over_week_allowed=False,
     ),
     PLAN_PERSONAL: Entitlements(
         plan=PLAN_PERSONAL,
@@ -57,6 +61,8 @@ _TIER: dict[str, Entitlements] = {
         live_agents=True,
         priority_queue=False,
         weight_presets_allowed=True,
+        pdf_export_allowed=False,
+        week_over_week_allowed=False,
     ),
     PLAN_INVESTOR: Entitlements(
         plan=PLAN_INVESTOR,
@@ -67,6 +73,8 @@ _TIER: dict[str, Entitlements] = {
         live_agents=True,
         priority_queue=True,
         weight_presets_allowed=True,
+        pdf_export_allowed=True,
+        week_over_week_allowed=True,
     ),
     PLAN_ADMIN: Entitlements(
         plan=PLAN_ADMIN,
@@ -77,6 +85,8 @@ _TIER: dict[str, Entitlements] = {
         live_agents=True,
         priority_queue=True,
         weight_presets_allowed=True,
+        pdf_export_allowed=True,
+        week_over_week_allowed=True,
     ),
 }
 

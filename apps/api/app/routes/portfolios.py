@@ -28,6 +28,7 @@ from app.schemas.portfolio import (
 from app.services.bulk_positions import apply_bulk_positions, bulk_inputs_to_parsed
 from app.services.csv_positions import parse_positions_csv
 from app.services.entitlements import get_entitlements
+from app.services.portfolio_evaluator import enqueue_position_change_reeval
 from app.services.morning_digest import (
     list_recent_digest_failures,
     preview_morning_digest,
@@ -318,6 +319,15 @@ def create_position(
             ) from exc
         raise
     db.refresh(position)
+    portfolio = _get_owned_portfolio(
+        db, portfolio_id=portfolio_id, user_id=user.id, with_positions=True
+    )
+    enqueue_position_change_reeval(
+        db,
+        portfolio=portfolio,
+        plan=user.plan,
+        changed_position_ids={position.id},
+    )
     return position
 
 
@@ -397,12 +407,24 @@ async def bulk_upsert_positions(
             ),
         )
 
-    return apply_bulk_positions(
+    result = apply_bulk_positions(
         db,
         portfolio_id=portfolio_id,
         mode=bulk_mode,
         parsed=parsed,
     )
+    portfolio = _get_owned_portfolio(
+        db, portfolio_id=portfolio_id, user_id=user.id, with_positions=True
+    )
+    changed_ids = {item.id for item in result.accepted}
+    # Replace mode may remove symbols; rebuild metrics even if accepted is empty.
+    enqueue_position_change_reeval(
+        db,
+        portfolio=portfolio,
+        plan=user.plan,
+        changed_position_ids=changed_ids if changed_ids else None,
+    )
+    return result
 
 
 @router.get(
@@ -457,6 +479,15 @@ def update_position(
             ) from exc
         raise
     db.refresh(position)
+    portfolio = _get_owned_portfolio(
+        db, portfolio_id=portfolio_id, user_id=user.id, with_positions=True
+    )
+    enqueue_position_change_reeval(
+        db,
+        portfolio=portfolio,
+        plan=user.plan,
+        changed_position_ids={position.id},
+    )
     return position
 
 
@@ -478,6 +509,16 @@ def delete_position(
     )
     db.delete(position)
     db.commit()
+    portfolio = _get_owned_portfolio(
+        db, portfolio_id=portfolio_id, user_id=user.id, with_positions=True
+    )
+    # Rebuild snapshot/metrics from prior evals for remaining positions.
+    enqueue_position_change_reeval(
+        db,
+        portfolio=portfolio,
+        plan=user.plan,
+        changed_position_ids=None,
+    )
 
 
 @router.get(

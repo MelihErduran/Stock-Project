@@ -31,6 +31,7 @@ def portfolio_cache_key(
     provider: str,
     prompt_version: str = MULTI_HORIZON_PROMPT_VERSION,
     model: str = "",
+    weight_preset: str = "balanced",
 ) -> str:
     payload = "|".join(
         [
@@ -40,6 +41,7 @@ def portfolio_cache_key(
             provider,
             model,
             prompt_version,
+            (weight_preset or "balanced").strip().lower(),
         ]
     )
     return hashlib.sha256(payload.encode()).hexdigest()
@@ -89,6 +91,7 @@ def load_cached_multi_horizon(
     provider: str,
     prompt_version: str = MULTI_HORIZON_PROMPT_VERSION,
     model: str = "",
+    weight_preset: str = "balanced",
     root: Path | None = None,
 ) -> MultiHorizonPipelineResult | None:
     key = portfolio_cache_key(
@@ -98,6 +101,7 @@ def load_cached_multi_horizon(
         provider=provider,
         prompt_version=prompt_version,
         model=model,
+        weight_preset=weight_preset,
     )
     path = portfolio_cache_dir(root) / f"{key}.json"
     if not path.exists():
@@ -114,6 +118,7 @@ def save_cached_multi_horizon(
     result: MultiHorizonPipelineResult,
     prompt_version: str = MULTI_HORIZON_PROMPT_VERSION,
     model: str = "",
+    weight_preset: str = "balanced",
     root: Path | None = None,
 ) -> None:
     key = portfolio_cache_key(
@@ -123,6 +128,7 @@ def save_cached_multi_horizon(
         provider=provider,
         prompt_version=prompt_version,
         model=model,
+        weight_preset=weight_preset,
     )
     path = portfolio_cache_dir(root) / f"{key}.json"
     path.write_text(json.dumps(_serialize(result), indent=2), encoding="utf-8")

@@ -86,13 +86,14 @@ npm run dev
 stock-project/
   apps/
     api/          # FastAPI backend (v1 + /v3)
-    web/          # Next.js frontend (v3 landing at /, v1 at /dashboard)
+    web/          # Next.js frontend (v3 at / and /v3/*; v1 UI redirects to v3)
     pine/         # TradingView Pine Script
     agents/       # AI agent package
     backtest/     # Historical pipeline backtests
   docs/
     spec-v3.md
-    v3-ops.md     # v3 setup, CSV, cron, recovery
+    v3-ops.md     # v3 setup, CSV, cron, Stripe, recovery
+    post-mvp-roadmap.md
     gtm-day14.md  # payment link, demo video, social seeds
   docker-compose.yml
   .github/workflows/ci.yml
@@ -444,11 +445,13 @@ open http://localhost:3000/signup   # or try demo: /login?demo=1
 
 End-to-end beta flow:
 
-1. **Sign up** → complete **onboarding** with at least one ticker (e.g. NVDA)
-2. Open **Dashboard** (`/dashboard`) — watchlist and matching signals appear
-3. Configure SMTP in `apps/api/.env`, then run `./signal test-webhook`
-4. Check your signup email inbox for the alert
-5. Admin (`founder@example.com` in `ADMIN_EMAILS`) can view `/admin` alert log
+1. **Sign up** → complete **v3 onboarding** (`/v3/onboarding`) with a portfolio CSV or manual positions
+2. Open **v3 Dashboard** (`/v3/dashboard`) — portfolio summary and attention-sorted cards
+3. Configure SMTP + Stripe webhook secrets in `apps/api/.env` (see `docs/v3-ops.md`)
+4. Investor: PDF brief + week-over-week on portfolio history/settings
+5. Admin evidence: `/v3/admin/evidence` (`ADMIN_EMAILS`)
+
+Legacy v1 UI routes (`/dashboard`, `/signals`, …) redirect to v3. v1 API tables remain until a later drop migration (see `docs/post-mvp-roadmap.md`).
 
 Demo account:
 

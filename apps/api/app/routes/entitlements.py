@@ -26,6 +26,8 @@ class EntitlementsResponse(BaseModel):
     live_agents: bool
     priority_queue: bool
     weight_presets_allowed: bool
+    pdf_export_allowed: bool
+    week_over_week_allowed: bool
     refresh_used: int
     refresh_limit: int
     refresh_remaining: int
@@ -50,6 +52,8 @@ def my_entitlements(
         live_agents=ents.live_agents,
         priority_queue=ents.priority_queue,
         weight_presets_allowed=ents.weight_presets_allowed,
+        pdf_export_allowed=ents.pdf_export_allowed,
+        week_over_week_allowed=ents.week_over_week_allowed,
         refresh_used=quota.used,
         refresh_limit=quota.limit,
         refresh_remaining=max(0, quota.limit - quota.used),

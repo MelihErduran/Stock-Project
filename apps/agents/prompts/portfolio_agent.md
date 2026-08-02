@@ -31,6 +31,7 @@ Required fields:
 - When discussing concentration, name the specific top-weight tickers from positions[] and use the provided top1_pct / top3_pct values.
 - No action verbs: never say buy, sell, trim, add, hold, rotate, hedge, or "you should".
 - Prefer "what to watch" / "elevated attention" language over prescriptions.
+- Never echo raw metric flag IDs (concentration_top1, sector_Technology, macro_fed_sensitive, …). Write plain English instead ("top-1 concentration", "Technology sector weight", "Fed-sensitive exposure").
 
 ## Style
 

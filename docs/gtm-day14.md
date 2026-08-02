@@ -4,10 +4,11 @@ Ship gate items from `docs/spec-v3.md` Day 14, alongside the engineering release
 
 ## Payment link
 
-1. Set `NEXT_PUBLIC_PAYMENT_LINK` in `apps/web/.env.local` to a real Stripe Payment Link.
-2. Restart web (`./signal stop && ./signal start`).
-3. Open `/` → Pricing → **Upgrade with Stripe** (Personal/Investor).
-4. Confirm Checkout opens and test mode completes (or live if intentional).
+1. Set `NEXT_PUBLIC_PAYMENT_LINK_PERSONAL` / `NEXT_PUBLIC_PAYMENT_LINK_INVESTOR` (or legacy `NEXT_PUBLIC_PAYMENT_LINK`) in `apps/web/.env.local`.
+2. Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and price IDs in `apps/api/.env`; point Stripe to `POST /webhooks/stripe`.
+3. Restart web (`./signal stop && ./signal start`).
+4. Open `/` → Pricing → **Upgrade with Stripe** (Personal/Investor). Append `?client_reference_id=<user_id>` after login when possible.
+5. Confirm Checkout opens; plan upgrades via webhook; cancel/downgrade via **Manage subscription** in portfolio settings (Customer Portal).
 
 ## Demo video script (≤3 minutes)
 

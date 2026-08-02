@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { logout } from "@/lib/api";
+import { Button, Spinner } from "@/components/ui";
 
-export function LogoutButton() {
+export function LogoutButton({ className }: { className?: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
@@ -21,13 +22,16 @@ export function LogoutButton() {
   }
 
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      size="sm"
       onClick={handleLogout}
       disabled={loading}
-      className="text-sm font-medium text-zinc-600 underline disabled:opacity-60 dark:text-zinc-400"
+      className={className}
     >
+      {loading ? <Spinner /> : null}
       {loading ? "Signing out…" : "Sign out"}
-    </button>
+    </Button>
   );
 }

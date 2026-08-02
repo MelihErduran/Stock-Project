@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+/** Spec §22: v1 UI routes redirect to v3. API tables remain until a later migration. */
+const V1_UI_REDIRECTS: Array<{ prefix: string; target: string }> = [
+  { prefix: "/dashboard", target: "/v3/dashboard" },
+  { prefix: "/onboarding", target: "/v3/onboarding" },
+  { prefix: "/paper-trades", target: "/v3/dashboard" },
+  { prefix: "/signals", target: "/v3/dashboard" },
+  { prefix: "/admin", target: "/v3/admin/evidence" },
+  { prefix: "/evidence", target: "/v3/admin/evidence" },
+];
+
 const PROTECTED_PREFIXES = [
-  "/dashboard",
-  "/onboarding",
-  "/paper-trades",
-  "/signals",
-  "/admin",
-  "/evidence",
   "/v3/dashboard",
   "/v3/onboarding",
   "/v3/portfolios",
@@ -17,6 +21,13 @@ const PROTECTED_PREFIXES = [
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  for (const { prefix, target } of V1_UI_REDIRECTS) {
+    if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
+      return NextResponse.redirect(new URL(target, request.url));
+    }
+  }
+
   const isProtected = PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );

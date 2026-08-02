@@ -1,7 +1,8 @@
+import { Badge, Card, cn } from "@/components/ui";
 import type { V3MetricsPositionRow, V3PositionEvaluation } from "@/types/v3";
 
-import { ComplianceDisclaimer } from "./ComplianceDisclaimer";
 import {
+  biasDirection,
   biasLabel,
   biasStyle,
   flagLabel,
@@ -9,16 +10,37 @@ import {
   formatMoney,
   formatPct,
   formatSignedMoney,
+  humanizeBiasChange,
   pnlColor,
 } from "./format";
 
-function ConfidenceBar({ value }: { value: string | null }) {
+const DIRECTION_BAR: Record<string, string> = {
+  bull: "bg-bull",
+  bear: "bg-bear",
+  warn: "bg-warn",
+  flat: "bg-subtle",
+};
+
+function ConfidenceBar({
+  value,
+  bias,
+}: {
+  value: string | null;
+  bias: string | null;
+}) {
   const pct = value ? Math.round(Number(value) * 100) : 0;
+  const clamped = Math.min(100, Math.max(0, pct));
   return (
-    <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+    <div
+      className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-3"
+      title={value ? `Confidence ${clamped}%` : "No confidence reported"}
+    >
       <div
-        className="h-full rounded-full bg-zinc-400 dark:bg-zinc-500"
-        style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+        className={cn(
+          "h-full rounded-full transition-[width] duration-500",
+          DIRECTION_BAR[biasDirection(bias)],
+        )}
+        style={{ width: `${clamped}%` }}
       />
     </div>
   );
@@ -38,18 +60,23 @@ function BiasPill({
   const scoreLabel = formatFusionScore(score);
   return (
     <div className="min-w-0 flex-1">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-subtle">
         {horizon}
       </p>
       <span
-        className={`mt-0.5 inline-block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-medium ${biasStyle(bias)}`}
+        className={cn(
+          "mt-1 inline-block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-medium capitalize",
+          biasStyle(bias),
+        )}
       >
         {biasLabel(bias)}
       </span>
       {scoreLabel ? (
-        <p className="mt-0.5 text-[10px] tabular-nums text-zinc-400">{scoreLabel}</p>
+        <p className="mt-1 font-mono text-[10px] text-subtle tnum">
+          {scoreLabel}
+        </p>
       ) : null}
-      <ConfidenceBar value={confidence} />
+      <ConfidenceBar value={confidence} bias={bias} />
     </div>
   );
 }
@@ -65,72 +92,105 @@ function riskFlags(evaluation: V3PositionEvaluation): string[] {
 type Props = {
   evaluation: V3PositionEvaluation;
   metricsRow: V3MetricsPositionRow | undefined;
+  /** Set when the card is wrapped in a link so it can lift on hover. */
+  interactive?: boolean;
 };
 
-export function PositionCard({ evaluation, metricsRow }: Props) {
+export function PositionCard({
+  evaluation,
+  metricsRow,
+  interactive = false,
+}: Props) {
   const attention = evaluation.attention_score ?? 0;
   const biasChanges = [
-    evaluation.bias_change_1d ? `1D: ${evaluation.bias_change_1d}` : null,
-    evaluation.bias_change_5d ? `5D: ${evaluation.bias_change_5d}` : null,
-    evaluation.bias_change_20d ? `20D: ${evaluation.bias_change_20d}` : null,
+    evaluation.bias_change_1d
+      ? `1D ${humanizeBiasChange(evaluation.bias_change_1d)}`
+      : null,
+    evaluation.bias_change_5d
+      ? `5D ${humanizeBiasChange(evaluation.bias_change_5d)}`
+      : null,
+    evaluation.bias_change_20d
+      ? `20D ${humanizeBiasChange(evaluation.bias_change_20d)}`
+      : null,
   ].filter((v): v is string => v !== null);
   const flags = riskFlags(evaluation);
 
   if (evaluation.status === "failed") {
     return (
-      <article className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950">
-        <p className="font-semibold text-zinc-950 dark:text-zinc-50">
-          {evaluation.symbol}
-        </p>
-        <p className="mt-1 text-xs text-red-600 dark:text-red-300">
-          Evaluation failed{evaluation.error ? `: ${evaluation.error}` : "."}
-        </p>
-      </article>
+      <Card
+        as="article"
+        className="h-full border-bear-line bg-bear-soft"
+        padded={false}
+      >
+        <div className="p-4">
+          <p className="font-mono text-sm font-semibold text-foreground">
+            {evaluation.symbol}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-bear">
+            Evaluation failed{evaluation.error ? `: ${evaluation.error}` : "."}
+          </p>
+        </div>
+      </Card>
     );
   }
 
   return (
-    <article className="relative rounded-xl border border-zinc-200 bg-white p-4 shadow-sm transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700">
-      {attention >= 5 ? (
-        <span
-          className="absolute top-3 right-3 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:bg-red-900 dark:text-red-200"
-          title={`Attention score ${attention}`}
-        >
-          ⚠ {attention}
-        </span>
-      ) : null}
-
-      <div className="flex items-baseline justify-between gap-2 pr-12">
-        <p className="text-base font-semibold text-zinc-950 dark:text-zinc-50">
-          {evaluation.symbol}
-        </p>
-        <p className="text-sm text-zinc-900 dark:text-zinc-100">
-          {formatMoney(evaluation.current_price)}{" "}
-          <span className={`text-xs ${pnlColor(evaluation.day_change_pct)}`}>
+    <Card
+      as="article"
+      interactive={interactive}
+      padded={false}
+      className="group flex h-full flex-col p-4"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="font-mono text-sm font-semibold tracking-tight text-foreground">
+            {evaluation.symbol}
+          </p>
+          {attention >= 5 ? (
+            <Badge tone="warn" title={`Attention score ${attention}`}>
+              attn {attention}
+            </Badge>
+          ) : null}
+        </div>
+        <div className="text-right">
+          <p className="font-mono text-sm text-foreground tnum">
+            {formatMoney(evaluation.current_price)}
+          </p>
+          <p
+            className={cn(
+              "font-mono text-xs tnum",
+              pnlColor(evaluation.day_change_pct),
+            )}
+          >
             {formatPct(evaluation.day_change_pct)}
-          </span>
-        </p>
+          </p>
+        </div>
       </div>
 
       {metricsRow ? (
-        <p className="mt-1 text-xs text-zinc-500">
-          {metricsRow.shares.toLocaleString()} sh · {formatMoney(metricsRow.value)}{" "}
-          · {metricsRow.weight_pct.toFixed(1)}% of portfolio
+        <p className="mt-2 font-mono text-[11px] text-subtle tnum">
+          {metricsRow.shares.toLocaleString()} sh ·{" "}
+          {formatMoney(metricsRow.value)} · {metricsRow.weight_pct.toFixed(1)}%
         </p>
       ) : null}
 
-      <p className="mt-1 text-xs">
-        <span className={pnlColor(metricsRow?.unrealized_pnl ?? evaluation.unrealized_pnl_pct)}>
-          {metricsRow ? `${formatSignedMoney(metricsRow.unrealized_pnl)} ` : ""}
-          ({formatPct(evaluation.unrealized_pnl_pct)})
+      <p className="mt-1 text-[11px] leading-5">
+        <span
+          className={cn(
+            "font-mono tnum",
+            pnlColor(metricsRow?.unrealized_pnl ?? evaluation.unrealized_pnl_pct),
+          )}
+        >
+          {metricsRow ? `${formatSignedMoney(metricsRow.unrealized_pnl)} ` : ""}(
+          {formatPct(evaluation.unrealized_pnl_pct)})
         </span>{" "}
-        <span className="text-zinc-400">
+        <span className="text-subtle">
           unrealized
           {metricsRow ? ` · basis ${formatMoney(metricsRow.cost_basis)}` : ""}
         </span>
       </p>
 
-      <div className="mt-3 flex gap-2">
+      <div className="mt-4 flex gap-2 border-t border-line pt-3">
         <BiasPill
           horizon="1D"
           bias={evaluation.bias_1d}
@@ -154,36 +214,28 @@ export function PositionCard({ evaluation, metricsRow }: Props) {
       {biasChanges.length > 0 ? (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {biasChanges.map((change) => (
-            <span
-              key={change}
-              className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
-            >
+            <Badge key={change} tone="info">
               Δ {change}
-            </span>
+            </Badge>
           ))}
         </div>
       ) : null}
 
       {evaluation.card_summary ? (
-        <p className="mt-2 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+        <p className="mt-3 text-xs leading-5 text-muted">
           {evaluation.card_summary}
         </p>
       ) : null}
 
       {flags.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
           {flags.map((flag) => (
-            <span
-              key={flag}
-              className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
-            >
+            <Badge key={flag} tone="warn">
               {flagLabel(flag)}
-            </span>
+            </Badge>
           ))}
         </div>
       ) : null}
-
-      <ComplianceDisclaimer className="mt-3 border-t border-zinc-100 pt-2 text-left text-[10px] leading-4 text-zinc-400 dark:border-zinc-900" />
-    </article>
+    </Card>
   );
 }

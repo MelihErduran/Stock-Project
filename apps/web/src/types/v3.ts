@@ -291,11 +291,38 @@ export type V3Entitlements = {
   live_agents: boolean;
   priority_queue: boolean;
   weight_presets_allowed: boolean;
+  pdf_export_allowed: boolean;
+  week_over_week_allowed: boolean;
   refresh_used: number;
   refresh_limit: number;
   refresh_remaining: number;
   refresh_unlimited: boolean;
   quota_date: string;
+};
+
+export type V3WowCompare = {
+  current_snapshot_id: string;
+  prior_snapshot_id: string | null;
+  current_date: string;
+  prior_date: string | null;
+  total_value_current: number | null;
+  total_value_prior: number | null;
+  total_value_delta: number | null;
+  total_value_delta_pct: number | null;
+  day_pnl_current: number | null;
+  day_pnl_prior: number | null;
+  verdict_current: string | null;
+  verdict_prior: string | null;
+  position_deltas: Array<{
+    symbol: string;
+    position_id: string | null;
+    bias_5d_current: string | null;
+    bias_5d_prior: string | null;
+    bias_changed: boolean;
+    attention_current: number | null;
+    attention_prior: number | null;
+  }>;
+  summary: string;
 };
 
 export type V3DemoResponse = {

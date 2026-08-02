@@ -3,6 +3,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
+import {
+  Alert,
+  Badge,
+  ButtonLink,
+  Skeleton,
+  ThemeToggle,
+  Wordmark,
+} from "@/components/ui";
 import { ComplianceDisclaimer } from "@/components/v3/ComplianceDisclaimer";
 import { PortfolioSummaryCard } from "@/components/v3/PortfolioSummaryCard";
 import { PositionCard } from "@/components/v3/PositionCard";
@@ -175,46 +183,55 @@ export default function V3DemoPage() {
   }, [snapshot]);
 
   return (
-    <div className="min-h-full bg-zinc-50 font-sans dark:bg-black">
-      <header className="border-b border-zinc-200 bg-white px-6 py-4 dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
-              SignalOS · Demo
-            </p>
-            <h1 className="text-xl font-semibold text-zinc-950 dark:text-zinc-50">
-              {portfolioName}
-            </h1>
-            <p className="mt-1 text-sm text-zinc-500">
-              No signup required — baked sample portfolio.
-            </p>
+    <div className="flex flex-1 flex-col bg-background">
+      <header className="sticky top-0 z-40 border-b border-line glass">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link href="/" aria-label="SignalOS home">
+              <Wordmark />
+            </Link>
+            <span aria-hidden="true" className="hidden h-5 w-px bg-line sm:block" />
+            <Badge tone="brand">Demo</Badge>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <ButtonLink href="/login" variant="ghost" size="sm">
+              Sign in
+            </ButtonLink>
+            <ButtonLink
               href="/signup?next=/v3/onboarding"
-              className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
+              variant="accent"
+              size="sm"
             >
-              Sign up for your portfolio
-            </Link>
-            <Link
-              href="/"
-              className="text-sm font-medium text-zinc-600 underline dark:text-zinc-400"
-            >
-              Home
-            </Link>
+              Use your own portfolio
+            </ButtonLink>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-5 py-7 sm:px-6">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            {portfolioName}
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            A baked sample portfolio — no signup, read-only, refresh disabled.
+          </p>
+        </div>
+
         {loading ? (
-          <p className="py-16 text-center text-sm text-zinc-500">
-            Loading demo portfolio…
-          </p>
+          <div className="space-y-5">
+            <Skeleton className="h-64 w-full rounded-2xl" />
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <Skeleton key={i} className="h-56 rounded-2xl" />
+              ))}
+            </div>
+          </div>
         ) : error ? (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <Alert tone="error" title="Could not load the demo portfolio">
             {error}
-          </p>
+          </Alert>
         ) : snapshot ? (
           <>
             <PortfolioSummaryCard
@@ -223,25 +240,36 @@ export default function V3DemoPage() {
               onRefresh={() => undefined}
               refreshing={false}
               refreshError={null}
+              readOnly
             />
-            <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
-              Positions
+            <h2 className="pt-1 text-base font-semibold tracking-tight text-foreground">
+              Positions{" "}
+              <span className="font-mono text-sm font-normal text-subtle tnum">
+                {sorted.length}
+              </span>
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {sorted.map(({ evaluation, metrics }) => (
-                <PositionCard
+              {sorted.map(({ evaluation, metrics }, i) => (
+                <div
                   key={evaluation.id}
-                  evaluation={evaluation}
-                  metricsRow={metrics}
-                />
+                  className="animate-fade-up"
+                  style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
+                >
+                  <PositionCard evaluation={evaluation} metricsRow={metrics} />
+                </div>
               ))}
             </div>
           </>
         ) : null}
       </main>
 
-      <footer className="border-t border-zinc-200 bg-white px-6 py-4 dark:border-zinc-800 dark:bg-zinc-950">
-        <ComplianceDisclaimer />
+      <footer className="border-t border-line bg-surface">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-6">
+          <ComplianceDisclaimer className="max-w-3xl text-xs leading-5 text-subtle" />
+          <ButtonLink href="/signup?next=/v3/onboarding" variant="outline" size="sm">
+            Create a free account
+          </ButtonLink>
+        </div>
       </footer>
     </div>
   );

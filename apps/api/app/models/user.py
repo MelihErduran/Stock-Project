@@ -22,6 +22,10 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="retail_trader")
     plan: Mapped[str] = mapped_column(String(32), nullable=False, default="free")
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    stripe_subscription_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
     onboarding_completed: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )

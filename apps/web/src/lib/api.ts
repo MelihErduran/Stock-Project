@@ -200,6 +200,7 @@ import type {
   V3SnapshotDetail,
   V3SnapshotStatus,
   V3SnapshotSummary,
+  V3WowCompare,
 } from "@/types/v3";
 
 export async function completeV3Onboarding(input: {
@@ -440,6 +441,54 @@ export async function fetchV3DigestFailures(): Promise<V3DigestFailure[]> {
     "/v3/digest-failures",
   );
   return data.items;
+}
+
+export async function fetchV3WeekOverWeek(
+  portfolioId: string,
+): Promise<V3WowCompare> {
+  return apiFetch<V3WowCompare>(
+    `/v3/portfolios/${portfolioId}/week-over-week`,
+  );
+}
+
+export async function downloadV3BriefPdf(portfolioId: string): Promise<void> {
+  const headers = await buildHeaders();
+  headers.delete("Content-Type");
+  const response = await fetch(
+    `${API_URL}/v3/portfolios/${portfolioId}/brief.pdf`,
+    {
+      credentials: "include",
+      cache: "no-store",
+      headers,
+    },
+  );
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(body || `Request failed with status ${response.status}`);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  const disposition = response.headers.get("Content-Disposition") || "";
+  const match = /filename="([^"]+)"/.exec(disposition);
+  anchor.href = url;
+  anchor.download = match?.[1] ?? "signalos-brief.pdf";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function openStripeBillingPortal(
+  returnUrl?: string,
+): Promise<string> {
+  const data = await apiFetch<{ url: string }>("/v3/billing/portal", {
+    method: "POST",
+    body: JSON.stringify({
+      return_url: returnUrl ?? `${window.location.origin}/v3/dashboard`,
+    }),
+  });
+  return data.url;
 }
 
 export type { HealthResponse } from "@/types/signals";

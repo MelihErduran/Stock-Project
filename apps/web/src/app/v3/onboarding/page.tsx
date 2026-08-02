@@ -4,6 +4,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Eyebrow,
+  Spinner,
+  ThemeToggle,
+  Wordmark,
+  cn,
+} from "@/components/ui";
 import { ComplianceDisclaimer } from "@/components/v3/ComplianceDisclaimer";
 import {
   bulkUploadV3Csv,
@@ -46,6 +57,44 @@ const ROLES: { value: Role; label: string; hint: string }[] = [
 ];
 
 const POLL_INTERVAL_MS = 2500;
+
+const STEP_LABELS = ["You", "Portfolio", "Positions", "Evaluate"];
+
+function Stepper({ current }: { current: number }) {
+  return (
+    <ol className="flex items-center gap-2">
+      {STEP_LABELS.map((label, i) => {
+        const index = i + 1;
+        const state =
+          index < current ? "done" : index === current ? "active" : "todo";
+        return (
+          <li key={label} className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div
+                className={cn(
+                  "h-1 rounded-full transition-colors",
+                  state === "todo" ? "bg-surface-3" : "bg-brand",
+                )}
+              />
+              <p
+                className={cn(
+                  "mt-2 truncate text-[11px] font-medium",
+                  state === "active"
+                    ? "text-foreground"
+                    : state === "done"
+                      ? "text-brand"
+                      : "text-subtle",
+                )}
+              >
+                {index}. {label}
+              </p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 function parseApiError(message: string): string {
   try {
@@ -269,261 +318,354 @@ export default function V3OnboardingPage() {
 
   if (!authReady) {
     return (
-      <div className="mx-auto max-w-lg px-6 py-16 text-sm text-zinc-500">
-        Checking session…
+      <div className="flex min-h-full items-center justify-center px-6 py-16">
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <Spinner /> Checking session…
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-lg px-6 py-12">
-      <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
-        SignalOS · Onboarding
-      </p>
-      <h1 className="mt-2 text-2xl font-semibold text-zinc-950 dark:text-zinc-50">
-        Set up your daily brief
-      </h1>
-      <p className="mt-2 text-sm text-zinc-500">
-        Step {step} of 4
-        {entitlements
-          ? ` · ${entitlements.plan} plan · up to ${entitlements.max_positions_per_portfolio} positions`
-          : ""}
-      </p>
+    <div className="flex-1">
+      <header className="border-b border-line">
+        <div className="mx-auto flex h-14 max-w-2xl items-center justify-between px-5 sm:px-6">
+          <Link href="/" aria-label="SignalOS home">
+            <Wordmark />
+          </Link>
+          <div className="flex items-center gap-2">
+            {entitlements ? (
+              <Badge tone="brand" className="capitalize">
+                {entitlements.plan} plan
+              </Badge>
+            ) : null}
+            <ThemeToggle />
+          </div>
+        </div>
+      </header>
 
-      {error ? (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
+      <div className="mx-auto max-w-2xl px-5 py-10 sm:px-6">
+        <Eyebrow>Onboarding · step {step} of 4</Eyebrow>
+        <h1 className="mt-2.5 text-2xl font-semibold tracking-[-0.02em] text-foreground">
+          Set up your daily brief
+        </h1>
+        <p className="mt-2 text-sm leading-6 text-muted">
+          Four short steps. The first evaluation runs as soon as you finish.
+          {entitlements
+            ? ` Your ${entitlements.plan} plan allows up to ${entitlements.max_positions_per_portfolio} positions.`
+            : ""}
         </p>
-      ) : null}
 
-      {step === 1 ? (
-        <form onSubmit={submitRole} className="mt-8 space-y-6">
-          <fieldset>
-            <legend className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              I am a…
-            </legend>
-            <div className="mt-3 space-y-3">
-              {ROLES.map((item) => (
-                <label
-                  key={item.value}
-                  className="flex cursor-pointer gap-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
+        <div className="mt-7">
+          <Stepper current={step} />
+        </div>
+
+        {error ? (
+          <Alert tone="error" className="mt-6">
+            {error}
+          </Alert>
+        ) : null}
+
+        {/* ------------------------------------------------ step 1: role */}
+        {step === 1 ? (
+          <form onSubmit={submitRole} className="mt-6 animate-fade-up space-y-5">
+            <Card>
+              <fieldset>
+                <legend className="text-sm font-medium text-foreground">
+                  I am a…
+                </legend>
+                <div className="mt-3 space-y-2">
+                  {ROLES.map((item) => (
+                    <label
+                      key={item.value}
+                      className={cn(
+                        "flex cursor-pointer gap-3 rounded-xl border p-3.5 transition-colors",
+                        role === item.value
+                          ? "border-brand bg-brand-soft/50"
+                          : "border-line hover:border-line-strong hover:bg-surface-2",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="role"
+                        checked={role === item.value}
+                        onChange={() => setRole(item.value)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        <span className="block text-sm font-medium text-foreground">
+                          {item.label}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-5 text-muted">
+                          {item.hint}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </Card>
+
+            <Card>
+              <fieldset>
+                <legend className="text-sm font-medium text-foreground">
+                  Plan
+                </legend>
+                <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      ["free", "Free", "$0/mo"],
+                      ["personal", "Personal", "$19/mo"],
+                      ["investor", "Investor", "$39/mo"],
+                    ] as const
+                  ).map(([value, label, price]) => (
+                    <label
+                      key={value}
+                      className={cn(
+                        "cursor-pointer rounded-xl border p-3.5 transition-colors",
+                        plan === value
+                          ? "border-brand bg-brand-soft/50"
+                          : "border-line hover:border-line-strong hover:bg-surface-2",
+                      )}
+                    >
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="plan"
+                          checked={plan === value}
+                          onChange={() => setPlan(value)}
+                        />
+                        <span className="text-sm font-medium text-foreground">
+                          {label}
+                        </span>
+                      </span>
+                      <span className="mt-1 block pl-6 font-mono text-xs text-subtle">
+                        {price}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </Card>
+
+            <Button
+              type="submit"
+              variant="accent"
+              size="lg"
+              disabled={busy}
+              className="w-full"
+            >
+              {busy ? <Spinner /> : null}
+              {busy ? "Saving…" : "Continue"}
+            </Button>
+          </form>
+        ) : null}
+
+        {/* ------------------------------------------- step 2: portfolio */}
+        {step === 2 ? (
+          <form
+            onSubmit={submitPortfolio}
+            className="mt-6 animate-fade-up space-y-5"
+          >
+            <Card className="space-y-4">
+              <label className="block">
+                <span className="field-label">Portfolio name</span>
+                <input
+                  value={portfolioName}
+                  onChange={(e) => setPortfolioName(e.target.value)}
+                  className="field"
+                  required
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">Timezone</span>
+                <select
+                  value={timezone}
+                  onChange={(e) => setTimezone(e.target.value)}
+                  className="field"
                 >
+                  {TIMEZONES.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {tz}
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1.5 block text-xs text-subtle">
+                  Sets when the nightly evaluation and morning digest land.
+                </span>
+              </label>
+            </Card>
+            <Button
+              type="submit"
+              variant="accent"
+              size="lg"
+              disabled={busy}
+              className="w-full"
+            >
+              {busy ? <Spinner /> : null}
+              {busy ? "Creating…" : "Create portfolio"}
+            </Button>
+          </form>
+        ) : null}
+
+        {/* ------------------------------------------- step 3: positions */}
+        {step === 3 ? (
+          <div className="mt-6 animate-fade-up space-y-5">
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={csvMode}
+                  onChange={(e) =>
+                    setCsvMode(e.target.value as "merge" | "replace")
+                  }
+                  className="field field-sm w-auto"
+                  aria-label="CSV upload mode"
+                >
+                  <option value="replace">Replace</option>
+                  <option value="merge">Merge</option>
+                </select>
+                <label className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-line-strong hover:bg-surface-2">
+                  Upload CSV
                   <input
-                    type="radio"
-                    name="role"
-                    checked={role === item.value}
-                    onChange={() => setRole(item.value)}
-                    className="mt-1"
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={onCsv}
                   />
-                  <span>
-                    <span className="block text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                      {item.label}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-zinc-500">
-                      {item.hint}
-                    </span>
+                </label>
+                <a
+                  href="/portfolio-template.csv"
+                  className="text-xs text-muted underline underline-offset-2 hover:text-foreground"
+                >
+                  Download template
+                </a>
+              </div>
+
+              <form onSubmit={submitPositionsFromPaste} className="space-y-3">
+                <label className="block">
+                  <span className="field-label">Or paste rows</span>
+                  <textarea
+                    value={pasteText}
+                    onChange={(e) => setPasteText(e.target.value)}
+                    rows={7}
+                    spellCheck={false}
+                    className="field font-mono text-xs leading-5"
+                  />
+                  <span className="mt-1.5 block text-xs text-subtle">
+                    symbol, shares, cost_basis_per_share, acquired_date
                   </span>
                 </label>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
-              Plan
-            </legend>
-            <div className="mt-2 space-y-2 text-sm">
-              {(
-                [
-                  ["free", "Free"],
-                  ["personal", "Personal ($19/mo)"],
-                  ["investor", "Investor ($39/mo)"],
-                ] as const
-              ).map(([value, label]) => (
-                <label key={value} className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="plan"
-                    checked={plan === value}
-                    onChange={() => setPlan(value)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            {busy ? "Saving…" : "Continue"}
-          </button>
-        </form>
-      ) : null}
-
-      {step === 2 ? (
-        <form onSubmit={submitPortfolio} className="mt-8 space-y-4">
-          <label className="block text-sm">
-            <span className="font-medium text-zinc-700 dark:text-zinc-300">
-              Portfolio name
-            </span>
-            <input
-              value={portfolioName}
-              onChange={(e) => setPortfolioName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950"
-              required
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="font-medium text-zinc-700 dark:text-zinc-300">
-              Timezone
-            </span>
-            <select
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950"
-            >
-              {TIMEZONES.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            {busy ? "Creating…" : "Create portfolio"}
-          </button>
-        </form>
-      ) : null}
-
-      {step === 3 ? (
-        <div className="mt-8 space-y-6">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              value={csvMode}
-              onChange={(e) =>
-                setCsvMode(e.target.value as "merge" | "replace")
-              }
-              className="rounded border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-950"
-            >
-              <option value="replace">Replace</option>
-              <option value="merge">Merge</option>
-            </select>
-            <label className="cursor-pointer rounded border border-zinc-300 px-2 py-1 hover:bg-zinc-50 dark:border-zinc-700">
-              Upload CSV
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                className="hidden"
-                onChange={onCsv}
-              />
-            </label>
-            <a href="/portfolio-template.csv" className="text-zinc-500 underline">
-              Template
-            </a>
-          </div>
-
-          <form onSubmit={submitPositionsFromPaste} className="space-y-3">
-            <label className="block text-sm">
-              <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                Or paste rows
-              </span>
-              <textarea
-                value={pasteText}
-                onChange={(e) => setPasteText(e.target.value)}
-                rows={6}
-                className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-xs dark:border-zinc-700 dark:bg-zinc-950"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700"
-            >
-              {busy ? "Uploading…" : "Preview & save positions"}
-            </button>
-          </form>
-
-          {bulkResult ? (
-            <div className="rounded-xl border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-950">
-              <p>
-                <strong>{bulkResult.accepted.length}</strong> accepted ·{" "}
-                <strong>{bulkResult.rejected.length}</strong> rejected
-              </p>
-              {bulkResult.rejected.length > 0 ? (
-                <ul className="mt-2 max-h-32 space-y-1 overflow-auto text-xs text-red-600">
-                  {bulkResult.rejected.map((r) => (
-                    <li key={`${r.row}-${r.symbol}`}>
-                      Row {r.row}
-                      {r.symbol ? ` (${r.symbol})` : ""}: {r.reason}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {bulkResult.warnings.length > 0 ? (
-                <ul className="mt-2 space-y-1 text-xs text-amber-700">
-                  {bulkResult.warnings.map((w) => (
-                    <li key={w}>{w}</li>
-                  ))}
-                </ul>
-              ) : null}
-              {bulkResult.accepted.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep(4);
-                    setError(null);
-                  }}
-                  className="mt-4 w-full rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={busy}
+                  className="w-full"
                 >
-                  Continue to first evaluation
-                </button>
+                  {busy ? <Spinner /> : null}
+                  {busy ? "Uploading…" : "Preview & save positions"}
+                </Button>
+              </form>
+            </Card>
+
+            {bulkResult ? (
+              <Card className="animate-fade-in">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="bull">
+                    {bulkResult.accepted.length} accepted
+                  </Badge>
+                  {bulkResult.rejected.length > 0 ? (
+                    <Badge tone="bear">
+                      {bulkResult.rejected.length} rejected
+                    </Badge>
+                  ) : null}
+                </div>
+                {bulkResult.rejected.length > 0 ? (
+                  <ul className="mt-3 max-h-32 space-y-1 overflow-auto text-xs leading-5 text-bear">
+                    {bulkResult.rejected.map((r) => (
+                      <li key={`${r.row}-${r.symbol}`}>
+                        Row {r.row}
+                        {r.symbol ? ` (${r.symbol})` : ""}: {r.reason}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {bulkResult.warnings.length > 0 ? (
+                  <ul className="mt-3 space-y-1 text-xs leading-5 text-warn">
+                    {bulkResult.warnings.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                {bulkResult.accepted.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="accent"
+                    size="lg"
+                    className="mt-4 w-full"
+                    onClick={() => {
+                      setStep(4);
+                      setError(null);
+                    }}
+                  >
+                    Continue to first evaluation
+                  </Button>
+                ) : null}
+              </Card>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* -------------------------------------------- step 4: evaluate */}
+        {step === 4 ? (
+          <div className="mt-6 animate-fade-up space-y-4">
+            <Card>
+              <p className="text-sm leading-6 text-muted">
+                We&apos;ll run the six-agent pipeline across your positions —
+                news, macro, fundamentals, technicals, risk, and fusion. This
+                usually takes under a few minutes.
+              </p>
+              {progress ? (
+                <p className="mt-3 flex items-center gap-2 font-mono text-sm text-foreground tnum">
+                  <Spinner /> {progress}
+                </p>
               ) : null}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+            </Card>
+            <Button
+              type="button"
+              variant="accent"
+              size="lg"
+              onClick={() => void runFirstEvaluation()}
+              disabled={busy}
+              className="w-full"
+            >
+              {busy ? <Spinner /> : null}
+              {busy ? "Evaluating…" : "Run first evaluation"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setStep(3)}
+              disabled={busy}
+              className="w-full"
+            >
+              Back to positions
+            </Button>
+          </div>
+        ) : null}
 
-      {step === 4 ? (
-        <div className="mt-8 space-y-4">
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            We&apos;ll run the six-agent pipeline on your positions. This usually
-            takes under a few minutes.
+        <div className="mt-12 border-t border-line pt-6">
+          <ComplianceDisclaimer className="text-xs leading-5 text-subtle" />
+          <p className="mt-4 text-sm text-muted">
+            Not ready?{" "}
+            <Link
+              href="/v3/demo"
+              className="font-medium text-brand underline underline-offset-2"
+            >
+              Try the demo portfolio
+            </Link>{" "}
+            instead.
           </p>
-          {progress ? (
-            <p className="text-sm text-zinc-500">{progress}</p>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => void runFirstEvaluation()}
-            disabled={busy}
-            className="w-full rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            {busy ? "Evaluating…" : "Run first evaluation"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setStep(3)}
-            disabled={busy}
-            className="w-full text-sm text-zinc-500 underline"
-          >
-            Back to positions
-          </button>
         </div>
-      ) : null}
-
-      <div className="mt-10">
-        <ComplianceDisclaimer className="text-left text-xs leading-5 text-zinc-500" />
-        <p className="mt-4 text-center text-sm text-zinc-500">
-          <Link href="/v3/demo" className="underline">
-            Try the demo
-          </Link>{" "}
-          instead
-        </p>
       </div>
     </div>
   );

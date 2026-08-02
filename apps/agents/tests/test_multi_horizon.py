@@ -41,6 +41,29 @@ def test_balanced_horizon_weights_match_spec():
     assert BALANCED_HORIZON_WEIGHTS["20d"].fundamentals == 0.35
 
 
+def test_aggressive_and_conservative_presets():
+    from agents.fusion_weights import (
+        AGGRESSIVE_HORIZON_WEIGHTS,
+        CONSERVATIVE_HORIZON_WEIGHTS,
+        horizon_weights,
+        weights_for_preset,
+    )
+
+    assert weights_for_preset("aggressive") is AGGRESSIVE_HORIZON_WEIGHTS
+    assert weights_for_preset("conservative") is CONSERVATIVE_HORIZON_WEIGHTS
+    assert horizon_weights("5d", preset="aggressive").technical == 0.40
+    assert horizon_weights("5d", preset="conservative").risk_penalty == 0.25
+    # Aggressive tilts more technical than balanced; conservative less.
+    assert (
+        horizon_weights("5d", preset="aggressive").technical
+        > horizon_weights("5d", preset="balanced").technical
+    )
+    assert (
+        horizon_weights("5d", preset="conservative").technical
+        < horizon_weights("5d", preset="balanced").technical
+    )
+
+
 def test_v3_label_translation():
     assert v3_bias_from_score(70) == "strong_bullish"
     assert v3_bias_from_score(35) == "bullish"

@@ -4,12 +4,23 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Skeleton,
+  Spinner,
+} from "@/components/ui";
+import {
   bulkUploadV3Csv,
   createV3Position,
   deleteV3Position,
+  downloadV3BriefPdf,
   fetchV3DigestPreview,
   fetchV3Entitlements,
   fetchV3Portfolio,
+  openStripeBillingPortal,
   refreshV3Portfolio,
   updateV3Portfolio,
   updateV3Position,
@@ -33,6 +44,10 @@ const TIMEZONES = [
 
 const WEIGHT_PRESETS = ["balanced", "aggressive", "conservative"] as const;
 
+/** Shared column template for the holdings header and each editable row. */
+const HOLDING_GRID =
+  "grid grid-cols-[1.1fr_0.9fr_1fr_1.1fr_9rem] gap-2";
+
 type Props = { portfolioId: string };
 
 export function PortfolioSettingsView({ portfolioId }: Props) {
@@ -52,6 +67,8 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
   const [preview, setPreview] = useState<V3DigestPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
 
   const [newSymbol, setNewSymbol] = useState("");
   const [newShares, setNewShares] = useState("");
@@ -211,312 +228,397 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
   }
 
   if (loading) {
-    return <p className="text-sm text-zinc-500">Loading settings…</p>;
+    return (
+      <div className="space-y-5">
+        <Skeleton className="h-14 w-72 rounded-xl" />
+        <Skeleton className="h-72 rounded-2xl" />
+        <Skeleton className="h-48 rounded-2xl" />
+      </div>
+    );
   }
   if (!portfolio) {
-    return (
-      <p className="text-sm text-red-600">{error ?? "Portfolio not found"}</p>
-    );
+    return <Alert tone="error">{error ?? "Portfolio not found"}</Alert>;
   }
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <Link href="/v3/dashboard" className="text-xs text-zinc-500 underline">
-          ← Dashboard
+        <Link
+          href="/v3/dashboard"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground"
+        >
+          <span aria-hidden="true">←</span> Dashboard
         </Link>
-        <h2 className="mt-2 text-2xl font-semibold text-zinc-950 dark:text-zinc-50">
-          {portfolio.name} · Settings
+        <h2 className="mt-3 text-xl font-semibold tracking-tight text-foreground">
+          {portfolio.name}
         </h2>
+        <p className="mt-1 text-sm text-muted">
+          Portfolio settings, delivery, billing, and holdings.
+        </p>
       </div>
 
-      {message ? (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-          {message}
-        </p>
-      ) : null}
-      {error ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-          {error}
-        </p>
-      ) : null}
+      {message ? <Alert tone="success">{message}</Alert> : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
       {holdingsDirty ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950">
-          <p className="text-sm text-amber-900 dark:text-amber-200">
-            Holdings changed. Re-evaluate to update the daily brief.
-          </p>
-          <button
-            type="button"
-            onClick={reevaluate}
-            className="rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            Re-evaluate now
-          </button>
-        </div>
+        <Alert
+          tone="warn"
+          title="Holdings changed"
+          action={
+            <Button type="button" size="sm" onClick={reevaluate}>
+              Re-evaluate now
+            </Button>
+          }
+        >
+          Re-evaluate to update the daily brief.
+        </Alert>
       ) : null}
 
-      <form
-        onSubmit={saveSettings}
-        className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950"
-      >
-        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-          Portfolio
-        </h3>
-        <label className="block text-sm">
-          <span className="text-zinc-500">Name</span>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
-            required
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="text-zinc-500">Timezone</span>
-          <select
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
-          >
-            {TIMEZONES.map((tz) => (
-              <option key={tz} value={tz}>
-                {tz}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="text-zinc-500">Weight preset</span>
-          {entitlements?.weight_presets_allowed ? (
-            <select
-              value={weightPreset}
-              onChange={(e) => setWeightPreset(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
-            >
-              {WEIGHT_PRESETS.map((preset) => (
-                <option key={preset} value={preset}>
-                  {preset}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <>
+      {/* ------------------------------------------------------ portfolio */}
+      <Card as="section">
+        <CardHeader
+          title="Portfolio"
+          hint="Name, timezone, agent weighting, and the morning digest."
+        />
+        <form onSubmit={saveSettings} className="mt-5 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="field-label">Name</span>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="field"
+                required
+              />
+            </label>
+            <label className="block">
+              <span className="field-label">Timezone</span>
               <select
-                value="balanced"
-                disabled
-                className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 opacity-70 dark:border-zinc-700 dark:bg-zinc-900"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                className="field"
               >
-                <option value="balanced">balanced</option>
+                {TIMEZONES.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}
+                  </option>
+                ))}
               </select>
-              <p className="mt-1 text-xs text-zinc-400">
-                Balanced only on Free. Upgrade to Personal or Investor to choose
-                aggressive or conservative.
-              </p>
-            </>
-          )}
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={digestEnabled}
-            onChange={(e) => setDigestEnabled(e.target.checked)}
-          />
-          Morning email digest (Personal+ plans)
-        </label>
-        <label className="block text-sm">
-          <span className="text-zinc-500">Digest hour (local)</span>
-          <input
-            type="number"
-            min={0}
-            max={23}
-            value={digestHour}
-            onChange={(e) => setDigestHour(Number(e.target.value))}
-            className="mt-1 w-24 rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          {saving ? "Saving…" : "Save settings"}
-        </button>
-      </form>
-
-      <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Digest preview
-            </h3>
-            <p className="mt-1 text-xs text-zinc-500">
-              See today&apos;s would-be morning email without sending it.
-            </p>
+            </label>
           </div>
-          <button
+
+          <label className="block">
+            <span className="field-label">Weight preset</span>
+            {entitlements?.weight_presets_allowed ? (
+              <select
+                value={weightPreset}
+                onChange={(e) => setWeightPreset(e.target.value)}
+                className="field capitalize"
+              >
+                {WEIGHT_PRESETS.map((preset) => (
+                  <option key={preset} value={preset}>
+                    {preset}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <>
+                <select value="balanced" disabled className="field capitalize">
+                  <option value="balanced">balanced</option>
+                </select>
+                <p className="mt-1.5 text-xs leading-5 text-subtle">
+                  Balanced only on Free. Upgrade to Personal or Investor to
+                  choose aggressive or conservative.
+                </p>
+              </>
+            )}
+          </label>
+
+          <div className="rounded-xl border border-line bg-surface-2/60 p-4">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={digestEnabled}
+                onChange={(e) => setDigestEnabled(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="block text-sm font-medium text-foreground">
+                  Morning email digest
+                </span>
+                <span className="mt-0.5 block text-xs text-subtle">
+                  Available on Personal and Investor plans.
+                </span>
+              </span>
+            </label>
+            <label className="mt-4 block">
+              <span className="field-label">Digest hour (local)</span>
+              <input
+                type="number"
+                min={0}
+                max={23}
+                value={digestHour}
+                onChange={(e) => setDigestHour(Number(e.target.value))}
+                className="field field-sm w-24 font-mono"
+              />
+            </label>
+          </div>
+
+          <div className="flex justify-end border-t border-line pt-4">
+            <Button type="submit" disabled={saving}>
+              {saving ? <Spinner /> : null}
+              {saving ? "Saving…" : "Save settings"}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      {/* -------------------------------------------------------- billing */}
+      <Card as="section">
+        <CardHeader
+          title="Billing & exports"
+          hint="Manage your Stripe subscription, or export the daily brief as a PDF."
+        />
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button
             type="button"
-            onClick={() => void loadPreview()}
-            disabled={previewLoading}
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            variant="outline"
+            disabled={portalLoading}
+            onClick={() => {
+              setPortalLoading(true);
+              setMessage(null);
+              void openStripeBillingPortal()
+                .then((url) => {
+                  window.location.href = url;
+                })
+                .catch((err) => {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : "Could not open billing portal",
+                  );
+                })
+                .finally(() => setPortalLoading(false));
+            }}
           >
-            {previewLoading ? "Loading…" : "Preview email"}
-          </button>
+            {portalLoading ? <Spinner /> : null}
+            {portalLoading ? "Opening…" : "Manage subscription"}
+          </Button>
+          {entitlements?.pdf_export_allowed ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pdfLoading}
+              onClick={() => {
+                setPdfLoading(true);
+                setMessage(null);
+                void downloadV3BriefPdf(portfolioId)
+                  .then(() => setMessage("PDF brief downloaded."))
+                  .catch((err) => {
+                    setError(
+                      err instanceof Error ? err.message : "PDF export failed",
+                    );
+                  })
+                  .finally(() => setPdfLoading(false));
+              }}
+            >
+              {pdfLoading ? <Spinner /> : null}
+              {pdfLoading ? "Exporting…" : "Download PDF brief"}
+            </Button>
+          ) : (
+            <Badge tone="brand">PDF brief unlocks on Investor</Badge>
+          )}
         </div>
+      </Card>
+
+      {/* ------------------------------------------------- digest preview */}
+      <Card as="section">
+        <CardHeader
+          title="Digest preview"
+          hint="See today's would-be morning email without sending it."
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void loadPreview()}
+              disabled={previewLoading}
+            >
+              {previewLoading ? <Spinner /> : null}
+              {previewLoading ? "Loading…" : "Preview email"}
+            </Button>
+          }
+        />
         {previewError ? (
-          <p className="text-sm text-amber-700 dark:text-amber-300">
-            {previewError}
-          </p>
+          <p className="mt-3 text-sm text-warn">{previewError}</p>
         ) : null}
         {preview ? (
-          <div className="space-y-3">
-            <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-              Subject: {preview.subject}
+          <div className="mt-4 space-y-3">
+            <p className="text-sm text-foreground">
+              <span className="text-subtle">Subject:</span> {preview.subject}
             </p>
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-zinc-50 p-3 text-xs text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-surface-2 p-3.5 font-mono text-xs leading-5 text-muted">
               {preview.text_body}
             </pre>
             <iframe
               title="Digest HTML preview"
               srcDoc={preview.html_body}
-              className="h-80 w-full rounded-lg border border-zinc-200 bg-white dark:border-zinc-800"
+              className="h-80 w-full rounded-xl border border-line bg-white"
               sandbox=""
             />
           </div>
         ) : null}
-      </section>
+      </Card>
 
-      <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            Holdings ({portfolio.positions.length})
-          </h3>
-          <div className="flex items-center gap-2 text-xs">
-            <select
-              value={csvMode}
-              onChange={(e) => setCsvMode(e.target.value as "merge" | "replace")}
-              className="rounded border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900"
-            >
-              <option value="merge">CSV merge</option>
-              <option value="replace">CSV replace</option>
-            </select>
-            <label className="cursor-pointer rounded border border-zinc-300 px-2 py-1 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">
-              Upload CSV
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                className="hidden"
-                onChange={onCsv}
-              />
-            </label>
-            <a
-              href="/portfolio-template.csv"
-              className="text-zinc-500 underline"
-            >
-              Template
-            </a>
-          </div>
+      {/* ------------------------------------------------------- holdings */}
+      <Card as="section" padded={false}>
+        <div className="p-5">
+          <CardHeader
+            title={`Holdings (${portfolio.positions.length})`}
+            hint="Edit inline, upload a CSV, or add a single position below."
+            action={
+              <div className="flex items-center gap-2">
+                <select
+                  value={csvMode}
+                  onChange={(e) =>
+                    setCsvMode(e.target.value as "merge" | "replace")
+                  }
+                  className="field field-sm w-auto"
+                  aria-label="CSV upload mode"
+                >
+                  <option value="merge">CSV merge</option>
+                  <option value="replace">CSV replace</option>
+                </select>
+                <label className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:border-line-strong hover:bg-surface-2">
+                  Upload CSV
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={onCsv}
+                  />
+                </label>
+                <a
+                  href="/portfolio-template.csv"
+                  className="text-xs text-muted underline underline-offset-2 hover:text-foreground"
+                >
+                  Template
+                </a>
+              </div>
+            }
+          />
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="text-xs uppercase tracking-wider text-zinc-400">
-              <tr>
-                <th className="py-2 pr-2">Symbol</th>
-                <th className="py-2 pr-2">Shares</th>
-                <th className="py-2 pr-2">Cost / share</th>
-                <th className="py-2 pr-2">Acquired</th>
-                <th className="py-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-              {portfolio.positions.map((position) => (
-                <tr key={position.id}>
-                  <td colSpan={5} className="py-2">
-                    <form
-                      className="grid grid-cols-5 items-center gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void savePosition(position, e.currentTarget);
-                      }}
-                    >
-                      <input
-                        name="symbol"
-                        defaultValue={position.symbol}
-                        className="rounded border border-zinc-300 px-2 py-1 font-medium dark:border-zinc-700 dark:bg-zinc-900"
-                      />
-                      <input
-                        name="shares"
-                        defaultValue={position.shares}
-                        className="rounded border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900"
-                      />
-                      <input
-                        name="cost_basis_per_share"
-                        defaultValue={position.cost_basis_per_share}
-                        className="rounded border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900"
-                        title={formatMoney(position.cost_basis_per_share)}
-                      />
-                      <input
-                        name="acquired_date"
-                        type="date"
-                        defaultValue={position.acquired_date ?? ""}
-                        className="rounded border border-zinc-300 px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900"
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          type="submit"
-                          className="text-xs font-medium text-indigo-600 underline"
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void removePosition(position.id)}
-                          className="text-xs font-medium text-red-600 underline"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* One editable form per row, so a CSS grid (not a table) keeps the
+            header labels aligned with the inputs beneath them. */}
+        <div className="overflow-x-auto border-t border-line">
+          <div className="min-w-[720px]">
+            <div className={`${HOLDING_GRID} border-b border-line bg-surface-2/50 px-4 py-2.5`}>
+              {["Symbol", "Shares", "Cost / share", "Acquired"].map(
+                (heading) => (
+                  <span
+                    key={heading}
+                    className="text-[10px] font-semibold uppercase tracking-[0.14em] text-subtle"
+                  >
+                    {heading}
+                  </span>
+                ),
+              )}
+              <span className="sr-only">Actions</span>
+            </div>
+
+            {portfolio.positions.map((position) => (
+              <form
+                key={position.id}
+                className={`${HOLDING_GRID} items-center border-b border-line px-4 py-2 transition-colors hover:bg-surface-2/40`}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void savePosition(position, e.currentTarget);
+                }}
+              >
+                <input
+                  name="symbol"
+                  aria-label={`${position.symbol} symbol`}
+                  defaultValue={position.symbol}
+                  className="field field-sm font-mono font-medium"
+                />
+                <input
+                  name="shares"
+                  aria-label={`${position.symbol} shares`}
+                  defaultValue={position.shares}
+                  className="field field-sm font-mono"
+                />
+                <input
+                  name="cost_basis_per_share"
+                  aria-label={`${position.symbol} cost basis per share`}
+                  defaultValue={position.cost_basis_per_share}
+                  className="field field-sm font-mono"
+                  title={formatMoney(position.cost_basis_per_share)}
+                />
+                <input
+                  name="acquired_date"
+                  type="date"
+                  aria-label={`${position.symbol} acquired date`}
+                  defaultValue={position.acquired_date ?? ""}
+                  className="field field-sm font-mono"
+                />
+                <div className="flex justify-end gap-1">
+                  <Button type="submit" variant="ghost" size="sm">
+                    Save
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-bear hover:bg-bear-soft hover:text-bear"
+                    onClick={() => void removePosition(position.id)}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </form>
+            ))}
+
+            {portfolio.positions.length === 0 ? (
+              <p className="border-b border-line px-4 py-8 text-center text-sm text-subtle">
+                No holdings yet — add one below.
+              </p>
+            ) : null}
+          </div>
         </div>
 
         <form
           onSubmit={addPosition}
-          className="grid gap-2 border-t border-zinc-100 pt-4 sm:grid-cols-4 dark:border-zinc-900"
+          className="grid gap-2 border-t border-line bg-surface-2/40 p-4 sm:grid-cols-[1fr_1fr_1fr_auto]"
         >
           <input
             placeholder="Symbol"
+            aria-label="New position symbol"
             value={newSymbol}
             onChange={(e) => setNewSymbol(e.target.value)}
-            className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+            className="field font-mono"
             required
           />
           <input
             placeholder="Shares"
+            aria-label="New position shares"
             value={newShares}
             onChange={(e) => setNewShares(e.target.value)}
-            className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+            className="field font-mono"
             required
           />
           <input
             placeholder="Cost / share"
+            aria-label="New position cost per share"
             value={newCost}
             onChange={(e) => setNewCost(e.target.value)}
-            className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+            className="field font-mono"
             required
           />
-          <button
-            type="submit"
-            className="rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900"
-          >
+          <Button type="submit" variant="outline">
             Add position
-          </button>
+          </Button>
         </form>
-      </section>
+      </Card>
     </div>
   );
 }

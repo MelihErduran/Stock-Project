@@ -94,6 +94,29 @@ METRIC_FLAG_PREFIXES = (
     "correlation_",
 )
 
+_FLAG_DISPLAY: dict[str, str] = {
+    "concentration_top1": "Top-1 concentration",
+    "concentration_top3": "Top-3 concentration",
+    "earnings_cluster": "Earnings cluster",
+    "macro_fed_sensitive": "Fed-sensitive exposure",
+    "macro_fed_sensitive_event_risk": "Fed-sensitive event risk",
+    "correlation_mega_cap_tech": "Mega-cap tech correlation",
+    "correlation_energy": "Energy correlation",
+}
+
+
+def _flag_label(flag: str) -> str:
+    if flag in _FLAG_DISPLAY:
+        return _FLAG_DISPLAY[flag]
+    if flag.startswith("sector_"):
+        return f"{flag[len('sector_'):].replace('_', ' ')} sector"
+    if flag.startswith("macro_"):
+        return flag[len("macro_") :].replace("_", " ")
+    if flag.startswith("correlation_"):
+        return f"{flag[len('correlation_'):].replace('_', ' ')} correlation"
+    return flag.replace("_", " ")
+
+
 
 def estimate_tokens(text: str) -> int:
     return max(1, len(text) // 4)
@@ -377,9 +400,9 @@ def fallback_portfolio_agent(payload: dict[str, Any]) -> PortfolioAgentOutput:
     if hard_flags:
         verdict = "attention_needed"
         headline = (
-            f"Portfolio attention elevated: {', '.join(hard_flags[:3])}."
-            if hard_flags
-            else "Portfolio needs attention on concentration and risk flags."
+            "Portfolio attention elevated: "
+            + ", ".join(_flag_label(f) for f in hard_flags[:3])
+            + "."
         )
         confidence = 0.55
     else:
@@ -406,7 +429,7 @@ def fallback_portfolio_agent(payload: dict[str, Any]) -> PortfolioAgentOutput:
         top_sector = max(sector_exposure.items(), key=lambda kv: float(kv[1]))
         sector_note = (
             f"{top_sector[0]} is {top_sector[1]}% of known-sector value "
-            f"({', '.join(sector_flags)})."
+            f"({', '.join(_flag_label(f) for f in sector_flags)})."
         )
     else:
         footnote = metrics.get("sector_footnote")

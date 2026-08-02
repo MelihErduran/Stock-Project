@@ -7,12 +7,7 @@ type Props = {
 
 export function ComplianceDisclaimer({ className }: Props) {
   return (
-    <p
-      className={
-        className ??
-        "text-center text-xs leading-5 text-zinc-500 dark:text-zinc-500"
-      }
-    >
+    <p className={className ?? "text-center text-xs leading-5 text-subtle"}>
       {COMPLIANCE_DISCLAIMER}
     </p>
   );

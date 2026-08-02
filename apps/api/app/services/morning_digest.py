@@ -21,6 +21,7 @@ from app.models.portfolio_snapshot import PortfolioSnapshot
 from app.models.user import User
 from app.services.compliance import COMPLIANCE_DISCLAIMER
 from app.services.entitlements import get_entitlements
+from app.services.flag_labels import flag_label
 from app.services.portfolio_evaluator import et_today
 
 logger = logging.getLogger(__name__)
@@ -223,7 +224,7 @@ def build_morning_digest(
             (
                 '<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 8px;'
                 "border-radius:999px;background:#fffbeb;color:#92400e;font-size:11px;"
-                f'font-weight:600;">{_escape(f.replace("_", " "))}</span>'
+                f'font-weight:600;">{_escape(flag_label(f))}</span>'
             )
             for f in flags
         )
@@ -289,7 +290,7 @@ def build_morning_digest(
         what_changed,
         "",
         "Risk flags:",
-        (", ".join(f.replace("_", " ") for f in flags) if flags else "None"),
+        (", ".join(flag_label(f) for f in flags) if flags else "None"),
         "",
         "Positions to watch:",
     ]

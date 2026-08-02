@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = True
     session_secret: str = "dev-session-secret-change-me"
     admin_emails: str = "founder@example.com"
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    # Comma-separated Stripe Price IDs that map to Personal / Investor.
+    stripe_price_personal: str = ""
+    stripe_price_investor: str = ""
 
     @property
     def admin_email_set(self) -> set[str]:
@@ -41,6 +46,22 @@ class Settings(BaseSettings):
             email.strip().lower()
             for email in self.admin_emails.split(",")
             if email.strip()
+        }
+
+    @property
+    def stripe_personal_price_ids(self) -> set[str]:
+        return {
+            p.strip()
+            for p in self.stripe_price_personal.split(",")
+            if p.strip()
+        }
+
+    @property
+    def stripe_investor_price_ids(self) -> set[str]:
+        return {
+            p.strip()
+            for p in self.stripe_price_investor.split(",")
+            if p.strip()
         }
 
 

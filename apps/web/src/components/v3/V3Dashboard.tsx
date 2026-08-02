@@ -4,6 +4,17 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  Alert,
+  Button,
+  ButtonLink,
+  Card,
+  EmptyState,
+  ProgressBar,
+  Segmented,
+  Skeleton,
+  Spinner,
+} from "@/components/ui";
+import {
   cancelV3Snapshot,
   fetchV3DigestFailures,
   fetchV3Entitlements,
@@ -27,10 +38,10 @@ type SortKey = "attention" | "value" | "weight" | "day" | "unrealized";
 
 const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: "attention", label: "Attention" },
-  { key: "value", label: "$ Value" },
+  { key: "value", label: "Value" },
   { key: "weight", label: "Weight" },
   { key: "day", label: "Day %" },
-  { key: "unrealized", label: "Unrealized %" },
+  { key: "unrealized", label: "P&L %" },
 ];
 
 const POLL_INTERVAL_MS = 2500;
@@ -401,48 +412,40 @@ export function V3Dashboard({ portfolios }: Props) {
 
   if (portfolios.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-zinc-300 px-6 py-16 text-center dark:border-zinc-700">
-        <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
-          No portfolios yet
-        </h2>
-        <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500">
-          Create a portfolio and add your positions (ticker, shares, cost
-          basis) to get a daily multi-horizon read on everything you own.
-        </p>
-        <Link
-          href="/v3/onboarding"
-          className="mt-5 inline-block rounded-lg bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          Start onboarding
-        </Link>
-      </div>
+      <EmptyState
+        title="No portfolios yet"
+        description="Create a portfolio and add your positions (ticker, shares, cost basis) to get a daily multi-horizon read on everything you own."
+        action={
+          <ButtonLink href="/v3/onboarding" size="lg">
+            Start onboarding
+          </ButtonLink>
+        }
+      />
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {digestFailures.length > 0 ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
-          Morning digest delivery failed for {digestFailures.length} recent
-          attempt
+        <Alert tone="warn" title="Morning digest delivery failed">
+          {digestFailures.length} recent attempt
           {digestFailures.length === 1 ? "" : "s"}. Latest:{" "}
           {digestFailures[0]?.error_message ?? "unknown error"}. We retry once
           automatically; check SMTP settings if this persists.
-        </div>
+        </Alert>
       ) : null}
+
+      {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <label
-            htmlFor="portfolio-picker"
-            className="text-sm font-medium text-zinc-700 dark:text-zinc-300"
-          >
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="portfolio-picker" className="sr-only">
             Portfolio
           </label>
           <select
             id="portfolio-picker"
             value={portfolioId}
             onChange={(event) => setPortfolioId(event.target.value)}
-            className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="field field-sm w-auto font-medium"
           >
             {portfolios.map((p) => (
               <option key={p.id} value={p.id}>
@@ -451,112 +454,133 @@ export function V3Dashboard({ portfolios }: Props) {
             ))}
           </select>
           {portfolioId ? (
-            <div className="flex gap-3 text-xs">
-              <Link
+            <div className="flex items-center gap-1">
+              <ButtonLink
                 href={`/v3/portfolios/${portfolioId}/settings`}
-                className="text-zinc-500 underline"
+                variant="ghost"
+                size="sm"
               >
                 Settings
-              </Link>
-              <Link
+              </ButtonLink>
+              <ButtonLink
                 href={`/v3/portfolios/${portfolioId}/history`}
-                className="text-zinc-500 underline"
+                variant="ghost"
+                size="sm"
               >
                 History
-              </Link>
+              </ButtonLink>
             </div>
           ) : null}
         </div>
 
         {refreshing ? (
-          <div className="flex items-center gap-3">
-            <p className="text-sm text-zinc-500">
-              {progress
-                ? `Evaluating ${progress.done}/${progress.total} positions…`
-                : "Evaluation running…"}
-            </p>
-            <button
+          <div className="flex min-w-56 items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-2 text-xs text-muted">
+                <Spinner className="size-3" />
+                {progress
+                  ? `Evaluating ${progress.done}/${progress.total} positions…`
+                  : "Evaluation running…"}
+              </p>
+              <ProgressBar
+                className="mt-1.5"
+                value={
+                  progress && progress.total > 0
+                    ? progress.done / progress.total
+                    : null
+                }
+              />
+            </div>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => void handleStop()}
               disabled={stopping || !activeSnapshotId}
-              className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
             >
               {stopping ? "Stopping…" : "Stop"}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>
 
       {loading && !refreshing ? (
-        <div className="rounded-2xl border border-zinc-200 bg-white px-6 py-16 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950">
-          Loading latest snapshot…
+        <div className="space-y-5">
+          <Skeleton className="h-64 w-full rounded-2xl" />
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <Skeleton key={i} className="h-56 rounded-2xl" />
+            ))}
+          </div>
         </div>
       ) : loadError ? (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-6 py-8 text-center dark:border-red-900 dark:bg-red-950">
-          <p className="text-sm font-medium text-red-700 dark:text-red-300">
-            Could not load snapshot
-          </p>
-          <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-            {loadError}
-          </p>
-          <button
-            type="button"
-            onClick={() => void loadSnapshot(portfolioId)}
-            className="mt-4 rounded-lg border border-red-300 px-4 py-1.5 text-sm text-red-700 hover:bg-red-100 dark:border-red-800 dark:text-red-300"
-          >
-            Retry
-          </button>
-        </div>
-      ) : noSnapshotYet || !snapshot ? (
-        <div className="rounded-2xl border border-dashed border-zinc-300 px-6 py-16 text-center dark:border-zinc-700">
-          <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
-            No evaluation yet
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500">
-            Run the first evaluation to get a per-position multi-horizon read
-            and the portfolio-level risk summary.
-          </p>
-          <div className="mt-5 flex items-center justify-center gap-2">
-            {refreshing ? (
-              <button
-                type="button"
-                onClick={() => void handleStop()}
-                disabled={stopping || !activeSnapshotId}
-                className="rounded-lg border border-zinc-300 bg-white px-5 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-              >
-                {stopping ? "Stopping…" : "Stop"}
-              </button>
-            ) : null}
-            <button
+        <Alert
+          tone="error"
+          title="Could not load snapshot"
+          action={
+            <Button
               type="button"
-              onClick={handleRefresh}
-              disabled={
-                refreshing ||
-                (entitlements !== null &&
-                  !entitlements.refresh_unlimited &&
-                  entitlements.refresh_remaining === 0)
-              }
-              className="rounded-lg bg-zinc-900 px-5 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+              variant="outline"
+              size="sm"
+              onClick={() => void loadSnapshot(portfolioId)}
             >
-              {refreshing ? "Evaluating…" : "Evaluate portfolio"}
-            </button>
-          </div>
-          {refreshing && progress ? (
-            <p className="mt-2 text-xs text-zinc-500">
-              Evaluating {progress.done}/{progress.total} positions…
-            </p>
-          ) : null}
-          {entitlements ? (
-            <p className="mt-2 text-xs text-zinc-500">
-              {entitlements.refresh_unlimited
-                ? "Unlimited refreshes"
-                : `${entitlements.refresh_remaining} of ${entitlements.refresh_limit} refreshes left today`}
-            </p>
-          ) : null}
-          {refreshError ? (
-            <p className="mt-3 text-xs text-red-500">{refreshError}</p>
-          ) : null}
-        </div>
+              Retry
+            </Button>
+          }
+        >
+          {loadError}
+        </Alert>
+      ) : noSnapshotYet || !snapshot ? (
+        <EmptyState
+          title="No evaluation yet"
+          description="Run the first evaluation to get a per-position multi-horizon read and the portfolio-level risk summary."
+          action={
+            <>
+              {refreshing ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={() => void handleStop()}
+                  disabled={stopping || !activeSnapshotId}
+                >
+                  {stopping ? "Stopping…" : "Stop"}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                size="lg"
+                onClick={handleRefresh}
+                disabled={
+                  refreshing ||
+                  (entitlements !== null &&
+                    !entitlements.refresh_unlimited &&
+                    entitlements.refresh_remaining === 0)
+                }
+              >
+                {refreshing ? <Spinner /> : null}
+                {refreshing ? "Evaluating…" : "Evaluate portfolio"}
+              </Button>
+              <div className="w-full space-y-1">
+                {refreshing && progress ? (
+                  <p className="font-mono text-xs text-subtle tnum">
+                    Evaluating {progress.done}/{progress.total} positions…
+                  </p>
+                ) : null}
+                {entitlements ? (
+                  <p className="text-xs text-subtle">
+                    {entitlements.refresh_unlimited
+                      ? "Unlimited refreshes"
+                      : `${entitlements.refresh_remaining} of ${entitlements.refresh_limit} refreshes left today`}
+                  </p>
+                ) : null}
+                {refreshError ? (
+                  <p className="text-xs text-bear">{refreshError}</p>
+                ) : null}
+              </div>
+            </>
+          }
+        />
       ) : (
         <>
           <PortfolioSummaryCard
@@ -572,42 +596,51 @@ export function V3Dashboard({ portfolios }: Props) {
             refreshUnlimited={entitlements?.refresh_unlimited}
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
-              Positions
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <h2 className="text-base font-semibold tracking-tight text-foreground">
+              Positions{" "}
+              <span className="font-mono text-sm font-normal text-subtle tnum">
+                {sortedEvaluations.length}
+              </span>
             </h2>
-            <div className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-zinc-800 dark:bg-zinc-950">
-              {SORT_OPTIONS.map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  onClick={() => setSort(option.key)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                    sort === option.key
-                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                      : "text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              ariaLabel="Sort positions"
+              options={SORT_OPTIONS}
+              value={sort}
+              onChange={setSort}
+            />
           </div>
 
           {sortedEvaluations.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-zinc-300 px-6 py-12 text-center text-sm text-zinc-500 dark:border-zinc-700">
-              This portfolio has no positions. Add holdings in settings, then
-              refresh.
-            </div>
+            <Card className="border-dashed py-10 text-center">
+              <p className="text-sm text-muted">
+                This portfolio has no positions. Add holdings in settings, then
+                refresh.
+              </p>
+              <div className="mt-4">
+                <ButtonLink
+                  href={`/v3/portfolios/${portfolioId}/settings`}
+                  variant="outline"
+                  size="sm"
+                >
+                  Add holdings
+                </ButtonLink>
+              </div>
+            </Card>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {sortedEvaluations.map(({ evaluation, metrics }) => (
+              {sortedEvaluations.map(({ evaluation, metrics }, i) => (
                 <Link
                   key={evaluation.id}
                   href={`/v3/positions/${evaluation.position_id}`}
-                  className="block"
+                  className="block animate-fade-up rounded-2xl"
+                  style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
                 >
-                  <PositionCard evaluation={evaluation} metricsRow={metrics} />
+                  <PositionCard
+                    evaluation={evaluation}
+                    metricsRow={metrics}
+                    interactive
+                  />
                 </Link>
               ))}
             </div>
