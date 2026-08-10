@@ -6,7 +6,7 @@ import html
 import logging
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -34,6 +34,39 @@ CHANGED_TOP_N = 3
 
 
 @dataclass(frozen=True)
+class DigestAttentionItem:
+    symbol: str
+    change: str
+
+
+@dataclass(frozen=True)
+class DigestWatchItem:
+    symbol: str
+    reason: str
+    attention_score: int
+
+
+@dataclass(frozen=True)
+class DigestBriefVisual:
+    """Structured fields for rich PDF (and other) renderers."""
+
+    portfolio_name: str
+    date_label: str
+    total_value: str
+    day_pnl: str
+    day_pnl_pct: str
+    day_pnl_tone: str  # "up" | "down" | "flat"
+    verdict: str
+    headline: str
+    what_changed: str
+    attention_items: tuple[DigestAttentionItem, ...]
+    risk_flags: tuple[str, ...]
+    watch_items: tuple[DigestWatchItem, ...]
+    dashboard_url: str
+    compliance: str
+
+
+@dataclass(frozen=True)
 class DigestContent:
     subject: str
     text_body: str
@@ -42,6 +75,7 @@ class DigestContent:
     snapshot_id: uuid.UUID
     local_date: date
     idempotency_key: str
+    visual: DigestBriefVisual | None = None
 
 
 @dataclass(frozen=True)
@@ -82,14 +116,23 @@ def _pct(value: object) -> str:
     return f"{sign}{num:.2f}%"
 
 
-def _pnl_color(value: object) -> str:
+def _pnl_tone(value: object) -> str:
     try:
         num = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
-        return "#71717a"
+        return "flat"
     if num > 0:
-        return "#059669"
+        return "up"
     if num < 0:
+        return "down"
+    return "flat"
+
+
+def _pnl_color(value: object) -> str:
+    tone = _pnl_tone(value)
+    if tone == "up":
+        return "#059669"
+    if tone == "down":
         return "#dc2626"
     return "#71717a"
 
@@ -310,6 +353,39 @@ def build_morning_digest(
     )
     text_body = "\n".join(text_lines)
 
+    attention_items = tuple(
+        DigestAttentionItem(
+            symbol=e.symbol,
+            change=e.bias_change_5d or e.bias_change_1d or "updated",
+        )
+        for e in changed
+    )
+    watch_items = tuple(
+        DigestWatchItem(
+            symbol=e.symbol,
+            reason=e.card_summary
+            or (f"Attention {e.attention_score}" if e.attention_score else "On watch"),
+            attention_score=int(e.attention_score or 0),
+        )
+        for e in watch
+    )
+    visual = DigestBriefVisual(
+        portfolio_name=portfolio.name,
+        date_label=date_label,
+        total_value=_money(snapshot.total_value),
+        day_pnl=_signed_money(snapshot.day_pnl),
+        day_pnl_pct=_pct(snapshot.day_pnl_pct),
+        day_pnl_tone=_pnl_tone(snapshot.day_pnl),
+        verdict=verdict.replace("_", " "),
+        headline=headline,
+        what_changed=what_changed,
+        attention_items=attention_items,
+        risk_flags=tuple(flag_label(f) for f in flags),
+        watch_items=watch_items,
+        dashboard_url=dashboard_url,
+        compliance=DIGEST_COMPLIANCE,
+    )
+
     return DigestContent(
         subject=subject,
         text_body=text_body,
@@ -322,6 +398,7 @@ def build_morning_digest(
             snapshot_id=snapshot.id,
             local_date=local_date,
         ),
+        visual=visual,
     )
 
 
@@ -516,13 +593,8 @@ def retry_failed_digests(
             portfolio=portfolio, snapshot=snap, local_date=local_date
         )
         # Preserve original idempotency key on the failed alert
-        content = DigestContent(
-            subject=content.subject,
-            text_body=content.text_body,
-            html_body=content.html_body,
-            portfolio_id=content.portfolio_id,
-            snapshot_id=content.snapshot_id,
-            local_date=content.local_date,
+        content = replace(
+            content,
             idempotency_key=alert.idempotency_key or content.idempotency_key,
         )
         _deliver_digest(

@@ -25,7 +25,7 @@ from app.schemas.snapshot import (
 )
 from app.services.entitlements import get_entitlements
 from app.services.morning_digest import preview_morning_digest
-from app.services.pdf_brief import digest_content_to_pdf
+from app.services.pdf_brief import PdfRenderError, digest_content_to_pdf
 from app.services.portfolio_evaluator import (
     cancel_portfolio_refresh,
     enqueue_portfolio_refresh,
@@ -204,7 +204,13 @@ def export_brief_pdf(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No completed snapshot available to export a brief.",
         )
-    pdf = digest_content_to_pdf(content)
+    try:
+        pdf = digest_content_to_pdf(content)
+    except PdfRenderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
     filename = f"signalos-brief-{content.local_date.isoformat()}.pdf"
     return Response(
         content=pdf,

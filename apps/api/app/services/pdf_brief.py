@@ -1,104 +1,111 @@
-"""Minimal PDF builder (no third-party deps) for Investor daily brief export."""
+"""Render the morning digest email HTML directly to PDF via headless Chrome/Chromium."""
 
 from __future__ import annotations
 
+import logging
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
 from app.services.morning_digest import DigestContent
 
+logger = logging.getLogger(__name__)
 
-def _escape_pdf_text(value: str) -> str:
-    return (
-        value.replace("\\", "\\\\")
-        .replace("(", "\\(")
-        .replace(")", "\\)")
-        .replace("\r", " ")
-    )
+_CHROME_CANDIDATES = (
+    os.environ.get("CHROME_PATH"),
+    os.environ.get("CHROMIUM_PATH"),
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/lib/chromium/chromium",
+)
+
+# Injected so print layout matches the email card (no browser chrome margins).
+_PRINT_CSS = """
+<style>
+  @page { size: Letter; margin: 0; }
+  html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+</style>
+"""
 
 
-def _wrap_line(text: str, width: int = 90) -> list[str]:
-    words = text.split()
-    if not words:
-        return [""]
-    lines: list[str] = []
-    current = words[0]
-    for word in words[1:]:
-        candidate = f"{current} {word}"
-        if len(candidate) <= width:
-            current = candidate
+class PdfRenderError(RuntimeError):
+    """Raised when the email HTML cannot be printed to PDF."""
+
+
+def find_chrome() -> str | None:
+    for path in _CHROME_CANDIDATES:
+        if path and Path(path).is_file() and os.access(path, os.X_OK):
+            return path
+    for name in ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def html_to_pdf(html: str) -> bytes:
+    """Print an HTML document to PDF using headless Chrome/Chromium."""
+    chrome = find_chrome()
+    if chrome is None:
+        raise PdfRenderError(
+            "PDF export requires Chrome or Chromium. "
+            "Install Chromium or set CHROME_PATH."
+        )
+
+    # Ensure print CSS is present once.
+    if "@page" not in html:
+        if "</head>" in html:
+            html = html.replace("</head>", _PRINT_CSS + "</head>", 1)
         else:
-            lines.append(current)
-            current = word
-    lines.append(current)
-    return lines
+            html = _PRINT_CSS + html
 
+    with tempfile.TemporaryDirectory(prefix="signalos-brief-") as tmp:
+        html_path = Path(tmp) / "brief.html"
+        pdf_path = Path(tmp) / "brief.pdf"
+        html_path.write_text(html, encoding="utf-8")
 
-def build_simple_pdf(*, title: str, lines: list[str]) -> bytes:
-    """Build a single-page-ish multi-page text PDF."""
-    content_lines: list[str] = ["BT", "/F1 11 Tf", "50 780 Td", "14 TL"]
-    y_budget = 70  # ~lines per page before we just keep flowing (single content stream)
+        cmd = [
+            chrome,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-pdf-header-footer",
+            "--disable-dev-shm-usage",
+            "--no-sandbox",
+            f"--print-to-pdf={pdf_path}",
+            html_path.resolve().as_uri(),
+        ]
+        try:
+            completed = subprocess.run(
+                cmd,
+                check=False,
+                capture_output=True,
+                timeout=60,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise PdfRenderError("Timed out rendering brief PDF.") from exc
 
-    content_lines.append(f"({_escape_pdf_text(title)}) Tj")
-    content_lines.append("T*")
-    content_lines.append("T*")
-    used = 2
+        if completed.returncode != 0 or not pdf_path.is_file():
+            stderr = (completed.stderr or b"").decode("utf-8", errors="replace")[-500:]
+            logger.error("Chrome PDF render failed: %s", stderr)
+            raise PdfRenderError(
+                f"Chrome failed to render brief PDF (exit {completed.returncode})."
+            )
 
-    for raw in lines:
-        for piece in _wrap_line(raw, 92):
-            content_lines.append(f"({_escape_pdf_text(piece)}) Tj")
-            content_lines.append("T*")
-            used += 1
-            if used >= y_budget:
-                # Soft page break within same stream (acceptable for short briefs)
-                content_lines.append("0 -40 Td")
-                used = 0
-
-    content_lines.append("ET")
-    stream = "\n".join(content_lines).encode("latin-1", errors="replace")
-
-    objects: list[bytes] = []
-    objects.append(b"1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n")
-    objects.append(b"2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n")
-    objects.append(
-        b"3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-        b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>endobj\n"
-    )
-    objects.append(
-        f"4 0 obj<< /Length {len(stream)} >>stream\n".encode()
-        + stream
-        + b"\nendstream\nendobj\n"
-    )
-    objects.append(
-        b"5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n"
-    )
-
-    out = bytearray(b"%PDF-1.4\n")
-    offsets = [0]
-    for obj in objects:
-        offsets.append(len(out))
-        out.extend(obj)
-
-    xref_pos = len(out)
-    out.extend(f"xref\n0 {len(offsets)}\n".encode())
-    out.extend(b"0000000000 65535 f \n")
-    for off in offsets[1:]:
-        out.extend(f"{off:010d} 00000 n \n".encode())
-    out.extend(
-        f"trailer<< /Size {len(offsets)} /Root 1 0 R >>\n"
-        f"startxref\n{xref_pos}\n%%EOF\n".encode()
-    )
-    return bytes(out)
+        data = pdf_path.read_bytes()
+        if not data.startswith(b"%PDF"):
+            raise PdfRenderError("Chrome produced an invalid PDF.")
+        return data
 
 
 def digest_content_to_pdf(content: DigestContent) -> bytes:
-    body_lines = [
-        line.rstrip()
-        for line in content.text_body.splitlines()
-        if line.strip() or True
-    ]
-    # Keep blank lines but cap total length for the simple layout.
-    trimmed: list[str] = []
-    for line in body_lines:
-        trimmed.append(line)
-        if len(trimmed) >= 120:
-            trimmed.append("…")
-            break
-    return build_simple_pdf(title=content.subject, lines=trimmed)
+    """Export the digest as a PDF that mirrors the email HTML."""
+    html = (content.html_body or "").strip()
+    if not html:
+        raise PdfRenderError("Digest has no HTML body to export.")
+    return html_to_pdf(html)
