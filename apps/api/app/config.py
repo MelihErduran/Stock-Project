@@ -43,6 +43,17 @@ class Settings(BaseSettings):
     snaptrade_consumer_key: str = ""
     snaptrade_webhook_secret: str = ""
     broker_encryption_key: str = ""
+    cron_secret: str = ""
+    # Comma-separated browser origins allowed for credentialed API calls (production web URL).
+    cors_origins: str = "http://localhost:3000"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [
+            origin.strip()
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
 
     @property
     def admin_email_set(self) -> set[str]:

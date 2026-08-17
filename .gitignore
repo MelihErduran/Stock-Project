@@ -38,6 +38,12 @@ pnpm-debug.log*
 # --- Build artifacts ---
 dist/
 build/
+
+# --- Hackathon submission evidence (may contain PII) ---
+docs/hackathon-submission/evidence/*.png
+docs/hackathon-submission/evidence/*.jpg
+docs/hackathon-submission/evidence/*.pdf
+infra/gcp/.env
 *.tsbuildinfo
 
 # --- OS / Editor ---

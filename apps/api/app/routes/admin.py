@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies.auth import require_admin
 from app.models.alert import Alert
+from app.models.evaluation_job import EvaluationJob
 from app.models.portfolio import Portfolio
 from app.models.portfolio_snapshot import PortfolioSnapshot
 from app.models.position_evaluation import PositionEvaluation
@@ -71,6 +72,27 @@ class SnapshotHealthResponse(BaseModel):
     items: list[SnapshotHealthRow]
     alerts_consecutive_failures: int
     digest_failures_7d: int = 0
+
+
+class ProductionRunPositionSample(BaseModel):
+    symbol: str
+    bias_1d: str | None
+    card_summary: str | None
+    status: str
+
+
+class ProductionRunResponse(BaseModel):
+    job_id: UUID | None
+    portfolio_id: UUID | None
+    portfolio_name: str | None
+    snapshot_id: UUID | None
+    snapshot_status: str | None
+    trigger: str | None
+    finished_at: datetime | None
+    position_evaluations_total: int
+    position_evaluations_done: int
+    position_evaluations_failed: int
+    sample_positions: list[ProductionRunPositionSample]
 
 
 @router.get("/technical-signals", response_model=TechnicalSignalsResponse)
@@ -203,6 +225,67 @@ def admin_snapshot_health(db: Session = Depends(get_db)) -> SnapshotHealthRespon
 @router.get("/evidence", response_model=EvidenceResponse)
 def get_evidence(db: Session = Depends(get_db)) -> EvidenceResponse:
     return build_evidence(db)
+
+
+@router.get("/evidence/production-run", response_model=ProductionRunResponse)
+def get_production_run_evidence(
+    db: Session = Depends(get_db),
+) -> ProductionRunResponse:
+    """Latest completed evaluation job — for hackathon production AI evidence."""
+    job = db.scalar(
+        select(EvaluationJob)
+        .where(EvaluationJob.status == "done")
+        .order_by(EvaluationJob.finished_at.desc())
+        .limit(1)
+    )
+    if job is None:
+        return ProductionRunResponse(
+            job_id=None,
+            portfolio_id=None,
+            portfolio_name=None,
+            snapshot_id=None,
+            snapshot_status=None,
+            trigger=None,
+            finished_at=None,
+            position_evaluations_total=0,
+            position_evaluations_done=0,
+            position_evaluations_failed=0,
+            sample_positions=[],
+        )
+
+    portfolio = db.get(Portfolio, job.portfolio_id)
+    snapshot = db.get(PortfolioSnapshot, job.snapshot_id)
+    evals = db.scalars(
+        select(PositionEvaluation)
+        .where(PositionEvaluation.portfolio_snapshot_id == job.snapshot_id)
+        .order_by(PositionEvaluation.symbol)
+    ).all()
+
+    done = sum(1 for ev in evals if ev.status == "done")
+    failed = sum(1 for ev in evals if ev.status == "failed")
+    samples = [
+        ProductionRunPositionSample(
+            symbol=ev.symbol,
+            bias_1d=ev.bias_1d,
+            card_summary=ev.card_summary,
+            status=ev.status,
+        )
+        for ev in evals[:5]
+    ]
+
+    return ProductionRunResponse(
+        job_id=job.id,
+        portfolio_id=job.portfolio_id,
+        portfolio_name=portfolio.name if portfolio else None,
+        snapshot_id=job.snapshot_id,
+        snapshot_status=snapshot.status if snapshot else None,
+        trigger=job.trigger,
+        finished_at=job.finished_at,
+        position_evaluations_total=len(evals),
+        position_evaluations_done=done,
+        position_evaluations_failed=failed,
+        sample_positions=samples,
+    )
 
 
 @router.patch("/evidence/settings", response_model=EvidenceSettingsResponse)

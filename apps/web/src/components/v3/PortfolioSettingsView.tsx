@@ -684,7 +684,7 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
             </div>
 
             {portfolio.positions.map((position) => {
-              const synced = position.source && position.source !== "manual";
+              const synced = Boolean(position.source && position.source !== "manual");
               return (
               <form
                 key={position.id}

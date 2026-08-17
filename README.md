@@ -93,8 +93,10 @@ stock-project/
   docs/
     spec-v3.md
     v3-ops.md     # v3 setup, CSV, cron, Stripe, recovery
+    hackathon-submission/  # XPRIZE Devpost pack (narrative, P&L, evidence guides)
     post-mvp-roadmap.md
     gtm-day14.md  # payment link, demo video, social seeds
+  infra/gcp/      # Cloud Run + Scheduler deploy scripts
   docker-compose.yml
   .github/workflows/ci.yml
   .env.example
@@ -114,6 +116,20 @@ Daily portfolio evaluator — upload holdings, multi-horizon research cards, mor
 ./signal worker --max-jobs 20
 ./signal digest-hourly
 ```
+
+## Production (Google Cloud — XPRIZE eligibility)
+
+Deploy API + web to **Cloud Run**, cron jobs via **Cloud Scheduler**, Postgres on Cloud SQL or Neon:
+
+```bash
+cd infra/gcp && cp env.example .env   # fill DATABASE_URL, secrets
+./setup-apis.sh && ./deploy.sh && ./setup-scheduler.sh
+```
+
+Public demo path: `https://YOUR-WEB-URL/v3/demo`
+
+Full guide: [infra/gcp/README.md](infra/gcp/README.md)  
+Submission checklist: [docs/hackathon-submission/README.md](docs/hackathon-submission/README.md)
 
 Docker full stack (optional): `docker compose --profile full up -d --build`
 

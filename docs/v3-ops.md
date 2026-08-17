@@ -78,6 +78,19 @@ Or via helper:
 ./signal digest-hourly
 ```
 
+### Google Cloud (production)
+
+Cloud Scheduler replaces crontab by POSTing to HTTP endpoints (header `X-Cron-Secret`):
+
+| Endpoint | Schedule (ET) |
+|----------|---------------|
+| `POST /internal/cron/broker-sync-enqueue` | 05:00 weekdays |
+| `POST /internal/cron/nightly-enqueue` | 05:30 weekdays |
+| `POST /internal/cron/worker?max_jobs=20` | Every minute |
+| `POST /internal/cron/digest-hourly` | :05 each hour |
+
+Deploy: [infra/gcp/README.md](../infra/gcp/README.md). Set `CRON_SECRET` and `CORS_ORIGINS` on Cloud Run.
+
 ## Docker (optional full stack)
 
 Postgres alone (default `./signal start`):

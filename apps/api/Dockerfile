@@ -29,7 +29,9 @@ RUN python -m pip install --upgrade pip \
 
 WORKDIR /app/apps/api
 
+COPY apps/api/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
 EXPOSE 8000
 
-# Default: API server. Override for worker / digest / migrate.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+ENTRYPOINT ["docker-entrypoint.sh"]

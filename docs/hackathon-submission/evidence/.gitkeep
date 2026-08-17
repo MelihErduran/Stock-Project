@@ -1,0 +1,10 @@
+# Local evidence screenshots (gitignored — do not commit PII)
+
+Place submission screenshots here:
+
+- `stripe-payments.png` — live charge
+- `cloud-logging-eval.png` — Cloud Run agent run
+- `evaluation-jobs.png` — DB or admin evidence
+- `customer-dashboard.png` — redacted customer proof
+
+These files are ignored by git; copy to Devpost uploads directly.
