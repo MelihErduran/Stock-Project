@@ -4,6 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routes.admin import router as admin_router
 from app.routes.auth import router as auth_router
 from app.routes.billing import router as billing_router
+from app.routes.brokers import lots_router as broker_lots_router
+from app.routes.brokers import router as brokers_router
 from app.routes.demo import router as demo_router
 from app.routes.entitlements import router as entitlements_router
 from app.routes.health import router as health_router
@@ -41,3 +43,5 @@ app.include_router(demo_router)
 app.include_router(entitlements_router)
 app.include_router(universe_router)
 app.include_router(snapshots_router)
+app.include_router(brokers_router)
+app.include_router(broker_lots_router)

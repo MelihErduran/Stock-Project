@@ -1,5 +1,7 @@
 from app.models.agent_output import AgentOutputRecord
 from app.models.alert import Alert
+from app.models.broker_connection import BrokerConnection
+from app.models.broker_lot import BrokerLot
 from app.models.evaluation_job import EvaluationJob
 from app.models.evidence_settings import EvidenceSettings
 from app.models.feedback import Feedback
@@ -18,6 +20,8 @@ from app.models.watchlist import WatchlistItem
 __all__ = [
     "AgentOutputRecord",
     "Alert",
+    "BrokerConnection",
+    "BrokerLot",
     "EvaluationJob",
     "EvidenceSettings",
     "Feedback",

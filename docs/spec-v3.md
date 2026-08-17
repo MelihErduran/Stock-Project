@@ -35,7 +35,7 @@ v3 turns the pipeline from a *signal generator* into a *daily explainer* attache
 - Not a stock picker, screener, or "buy this next" service.
 - Not personalized financial advice. We never say buy / sell / trim / hold.
 - Not a real-time (intraday) tool in MVP.
-- Not connected to your brokerage in MVP (manual/CSV upload only; broker linking is future).
+- Not connected to your brokerage by default (manual/CSV upload always works). Optional read-only Robinhood linking via SnapTrade is supported — no order routing.
 
 The MVP says **"your positions," "directional bias," "what to watch," "risk flags,"** never **"you should sell this."**
 
@@ -143,13 +143,13 @@ Extra columns are ignored with a warning. A template CSV is offered as a downloa
 
 Same four fields in a table UI. Add / remove rows. Same validation. Bulk paste from spreadsheet works via clipboard.
 
-### 8.3 Broker screenshot OCR — future
+### 8.3 Broker linking (Robinhood via SnapTrade)
 
-Not in MVP. Note in landing FAQ that direct broker link (Plaid / SnapTrade) is on the roadmap.
+Optional read-only Robinhood linking through SnapTrade. Creates a dedicated synced portfolio, stores per-buy lots in `broker_lots`, and rolls holdings into `positions` in replace mode. Crypto and options are excluded. Screenshot OCR remains future work.
 
 ### 8.4 Multiple lots
 
-MVP: **one average cost basis per symbol.** If a user has multiple tax lots at different prices, they enter the weighted average. UI shows a helper tooltip. Post-MVP: allow one row per lot.
+MVP manual entry: **one average cost basis per symbol.** Broker-synced portfolios store full per-buy history in `broker_lots` and surface it on the position detail page. Post-MVP for manual portfolios: allow one row per lot.
 
 ### 8.5 Portfolio size limits
 

@@ -15,6 +15,7 @@ from app.models.user import User
 from app.services.entitlements import get_entitlements, job_priority, normalize_plan
 from app.services.evaluation_worker import (
     claim_next_job,
+    process_claimed_job,
     recover_stale_jobs,
 )
 from app.services.nightly_enqueue import enqueue_nightly_evaluations
@@ -305,3 +306,61 @@ def test_nightly_enqueue_priority_order_and_idempotency():
     assert result2.enqueued == 0
     assert result2.skipped_existing == 2
     enq.assert_not_called()
+
+
+def test_broker_sync_trigger_routes_to_sync_connection():
+    from app.models.broker_connection import BrokerConnection
+    from app.models.evaluation_job import JOB_TRIGGERS
+
+    assert "broker_sync" in JOB_TRIGGERS
+
+    connection_id = uuid.uuid4()
+    portfolio_id = uuid.uuid4()
+    job = EvaluationJob(
+        id=uuid.uuid4(),
+        portfolio_id=portfolio_id,
+        snapshot_id=uuid.uuid4(),
+        trigger="broker_sync",
+        status="running",
+        idempotency_key=f"broker_sync:{connection_id}:2026-08-10",
+        priority=40,
+        attempts=0,
+    )
+    connection = BrokerConnection(
+        id=connection_id,
+        user_id=uuid.uuid4(),
+        snaptrade_user_id="u",
+        snaptrade_user_secret_enc="enc",
+        portfolio_id=portfolio_id,
+        status="active",
+    )
+
+    db = MagicMock()
+
+    def get_side_effect(model, key):
+        if model is EvaluationJob and key == job.id:
+            return job
+        if model is BrokerConnection and key == connection_id:
+            return connection
+        if model is PortfolioSnapshot:
+            return PortfolioSnapshot(
+                id=job.snapshot_id,
+                portfolio_id=portfolio_id,
+                snapshot_date=date(2026, 8, 10),
+                revision=1,
+                status="done",
+                phase="done",
+            )
+        return None
+
+    db.get.side_effect = get_side_effect
+    db.commit.side_effect = lambda: None
+
+    with patch(
+        "app.services.broker_sync.sync_connection",
+        return_value={"accepted": 1, "rejected": 0, "warnings": []},
+    ) as sync:
+        process_claimed_job(db, job.id, max_attempts=3)
+
+    sync.assert_called_once()
+    assert job.status == "done"

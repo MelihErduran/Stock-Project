@@ -16,16 +16,21 @@ import {
   bulkUploadV3Csv,
   createV3Position,
   deleteV3Position,
+  disconnectBroker,
   downloadV3BriefPdf,
+  fetchBrokerConnections,
   fetchV3DigestPreview,
   fetchV3Entitlements,
   fetchV3Portfolio,
   openStripeBillingPortal,
   refreshV3Portfolio,
+  startRobinhoodLink,
+  syncBrokerConnection,
   updateV3Portfolio,
   updateV3Position,
 } from "@/lib/api";
 import type {
+  BrokerConnection,
   V3DigestPreview,
   V3Entitlements,
   V3PortfolioDetail,
@@ -69,6 +74,8 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
+  const [connections, setConnections] = useState<BrokerConnection[]>([]);
+  const [brokerBusy, setBrokerBusy] = useState(false);
 
   const [newSymbol, setNewSymbol] = useState("");
   const [newShares, setNewShares] = useState("");
@@ -79,9 +86,10 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const [detail, ents] = await Promise.all([
+      const [detail, ents, brokerLinks] = await Promise.all([
         fetchV3Portfolio(portfolioId),
         fetchV3Entitlements().catch(() => null),
+        fetchBrokerConnections().catch(() => [] as BrokerConnection[]),
       ]);
       setPortfolio(detail);
       setName(detail.name);
@@ -90,6 +98,7 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
       setDigestEnabled(detail.email_digest_enabled);
       setDigestHour(detail.email_digest_hour);
       setEntitlements(ents);
+      setConnections(brokerLinks);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load portfolio");
     } finally {
@@ -469,12 +478,160 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
         ) : null}
       </Card>
 
+      {/* ----------------------------------------------- linked accounts */}
+      <Card as="section">
+        <CardHeader
+          title="Linked accounts"
+          hint="Read-only Robinhood sync via SnapTrade. Signal OS never stores your brokerage password."
+        />
+        <div className="mt-4 space-y-3">
+          {connections.length === 0 ? (
+            <p className="text-sm text-muted">
+              No brokerage linked yet. Connect Robinhood to import holdings
+              automatically.
+            </p>
+          ) : (
+            connections.map((conn) => (
+              <div
+                key={conn.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-2/40 px-3.5 py-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-foreground">
+                      {conn.account_name || "Robinhood"}
+                    </span>
+                    <Badge
+                      tone={
+                        conn.status === "active"
+                          ? "bull"
+                          : conn.status === "broken"
+                            ? "bear"
+                            : "brand"
+                      }
+                    >
+                      {conn.status}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-subtle">
+                    {conn.position_count} positions
+                    {conn.last_synced_at
+                      ? ` · last synced ${new Date(conn.last_synced_at).toLocaleString()}`
+                      : ""}
+                    {conn.last_sync_error
+                      ? ` · ${conn.last_sync_error}`
+                      : ""}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {conn.status === "broken" ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={brokerBusy}
+                      onClick={() => {
+                        setBrokerBusy(true);
+                        void startRobinhoodLink()
+                          .then((res) => {
+                            window.location.href = res.portal_url;
+                          })
+                          .catch((err) => {
+                            setError(
+                              err instanceof Error
+                                ? err.message
+                                : "Reconnect failed",
+                            );
+                          })
+                          .finally(() => setBrokerBusy(false));
+                      }}
+                    >
+                      Reconnect
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={brokerBusy || conn.status === "pending"}
+                    onClick={() => {
+                      setBrokerBusy(true);
+                      void syncBrokerConnection(conn.id)
+                        .then(() => {
+                          setMessage("Sync queued.");
+                          return load();
+                        })
+                        .catch((err) => {
+                          setError(
+                            err instanceof Error ? err.message : "Sync failed",
+                          );
+                        })
+                        .finally(() => setBrokerBusy(false));
+                    }}
+                  >
+                    Sync now
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-bear hover:bg-bear-soft hover:text-bear"
+                    disabled={brokerBusy}
+                    onClick={() => {
+                      setBrokerBusy(true);
+                      void disconnectBroker(conn.id)
+                        .then(() => {
+                          setMessage("Robinhood disconnected.");
+                          return load();
+                        })
+                        .catch((err) => {
+                          setError(
+                            err instanceof Error
+                              ? err.message
+                              : "Disconnect failed",
+                          );
+                        })
+                        .finally(() => setBrokerBusy(false));
+                    }}
+                  >
+                    Disconnect
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
+          <Button
+            type="button"
+            variant="accent"
+            disabled={brokerBusy}
+            onClick={() => {
+              setBrokerBusy(true);
+              void startRobinhoodLink()
+                .then((res) => {
+                  window.location.href = res.portal_url;
+                })
+                .catch((err) => {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : "Could not start Robinhood link",
+                  );
+                })
+                .finally(() => setBrokerBusy(false));
+            }}
+          >
+            {brokerBusy ? <Spinner /> : null}
+            Connect Robinhood
+          </Button>
+        </div>
+      </Card>
+
       {/* ------------------------------------------------------- holdings */}
       <Card as="section" padded={false}>
         <div className="p-5">
           <CardHeader
             title={`Holdings (${portfolio.positions.length})`}
-            hint="Edit inline, upload a CSV, or add a single position below."
+            hint="Edit inline, upload a CSV, or add a single position below. Synced Robinhood rows are read-only."
             action={
               <div className="flex items-center gap-2">
                 <select
@@ -526,31 +683,42 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
               <span className="sr-only">Actions</span>
             </div>
 
-            {portfolio.positions.map((position) => (
+            {portfolio.positions.map((position) => {
+              const synced = position.source && position.source !== "manual";
+              return (
               <form
                 key={position.id}
                 className={`${HOLDING_GRID} items-center border-b border-line px-4 py-2 transition-colors hover:bg-surface-2/40`}
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (synced) return;
                   void savePosition(position, e.currentTarget);
                 }}
               >
-                <input
-                  name="symbol"
-                  aria-label={`${position.symbol} symbol`}
-                  defaultValue={position.symbol}
-                  className="field field-sm font-mono font-medium"
-                />
+                <div className="flex min-w-0 flex-col gap-1">
+                  <input
+                    name="symbol"
+                    aria-label={`${position.symbol} symbol`}
+                    defaultValue={position.symbol}
+                    disabled={synced}
+                    className="field field-sm font-mono font-medium"
+                  />
+                  {synced ? (
+                    <Badge tone="brand">Synced from Robinhood</Badge>
+                  ) : null}
+                </div>
                 <input
                   name="shares"
                   aria-label={`${position.symbol} shares`}
                   defaultValue={position.shares}
+                  disabled={synced}
                   className="field field-sm font-mono"
                 />
                 <input
                   name="cost_basis_per_share"
                   aria-label={`${position.symbol} cost basis per share`}
                   defaultValue={position.cost_basis_per_share}
+                  disabled={synced}
                   className="field field-sm font-mono"
                   title={formatMoney(position.cost_basis_per_share)}
                 />
@@ -559,24 +727,32 @@ export function PortfolioSettingsView({ portfolioId }: Props) {
                   type="date"
                   aria-label={`${position.symbol} acquired date`}
                   defaultValue={position.acquired_date ?? ""}
+                  disabled={synced}
                   className="field field-sm font-mono"
                 />
                 <div className="flex justify-end gap-1">
-                  <Button type="submit" variant="ghost" size="sm">
-                    Save
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-bear hover:bg-bear-soft hover:text-bear"
-                    onClick={() => void removePosition(position.id)}
-                  >
-                    Delete
-                  </Button>
+                  {synced ? (
+                    <span className="text-xs text-subtle">Read-only</span>
+                  ) : (
+                    <>
+                      <Button type="submit" variant="ghost" size="sm">
+                        Save
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-bear hover:bg-bear-soft hover:text-bear"
+                        onClick={() => void removePosition(position.id)}
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  )}
                 </div>
               </form>
-            ))}
+              );
+            })}
 
             {portfolio.positions.length === 0 ? (
               <p className="border-b border-line px-4 py-8 text-center text-sm text-subtle">

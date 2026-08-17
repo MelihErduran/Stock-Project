@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
 
@@ -14,7 +14,7 @@ from app.models.portfolio import Portfolio
 from app.models.position import Position
 from app.models.user import User
 from app.services.csv_positions import parse_positions_csv
-from app.services.universe import load_universe_symbols, search_symbols
+from app.services.universe import load_universe_symbols, require_known_symbol, search_symbols
 
 
 def _user(
@@ -95,7 +95,11 @@ def test_search_symbols_prefix():
 
 
 def test_parse_csv_mixed_validity_fifteen_rows():
-    parsed = parse_positions_csv(FIFTEEN_ROW_CSV)
+    with patch(
+        "app.services.csv_positions.resolve_symbol",
+        side_effect=require_known_symbol,
+    ):
+        parsed = parse_positions_csv(FIFTEEN_ROW_CSV)
     accepted_symbols = [row.symbol for row in parsed.accepted]
     assert accepted_symbols == [
         "NVDA",
@@ -115,7 +119,7 @@ def test_parse_csv_mixed_validity_fifteen_rows():
 
     reasons = {row.symbol: row.reason.lower() for row in parsed.rejected if row.symbol}
     assert "XYZQ" in reasons
-    assert "unknown" in reasons["XYZQ"]
+    assert "unknown" in reasons["XYZQ"] or "no market data" in reasons["XYZQ"]
     assert "BAD!" in reasons
     assert "AAPL" in reasons
     assert "duplicate" in reasons["AAPL"]
@@ -190,30 +194,41 @@ def test_bulk_json_merge_updates_and_creates():
     db.refresh.side_effect = refresh
     client = _client_for(user, db)
     try:
-        response = client.post(
-            f"/v3/portfolios/{portfolio.id}/positions/bulk",
-            json={
-                "mode": "merge",
-                "positions": [
-                    {
-                        "symbol": "aapl",
-                        "shares": "12.5",
-                        "cost_basis_per_share": "180.50",
-                        "acquired_date": "2024-01-01",
-                    },
-                    {
-                        "symbol": "MSFT",
-                        "shares": "3",
-                        "cost_basis_per_share": "300",
-                    },
-                    {
-                        "symbol": "XYZQ",
-                        "shares": "1",
-                        "cost_basis_per_share": "10",
-                    },
-                ],
-            },
-        )
+        with (
+            patch("app.routes.portfolios.enqueue_position_change_reeval"),
+            patch(
+                "app.services.universe.resolve_symbol",
+                side_effect=require_known_symbol,
+            ),
+            patch(
+                "app.services.csv_positions.resolve_symbol",
+                side_effect=require_known_symbol,
+            ),
+        ):
+            response = client.post(
+                f"/v3/portfolios/{portfolio.id}/positions/bulk",
+                json={
+                    "mode": "merge",
+                    "positions": [
+                        {
+                            "symbol": "aapl",
+                            "shares": "12.5",
+                            "cost_basis_per_share": "180.50",
+                            "acquired_date": "2024-01-01",
+                        },
+                        {
+                            "symbol": "MSFT",
+                            "shares": "3",
+                            "cost_basis_per_share": "300",
+                        },
+                        {
+                            "symbol": "XYZQ",
+                            "shares": "1",
+                            "cost_basis_per_share": "10",
+                        },
+                    ],
+                },
+            )
         assert response.status_code == 200
         data = response.json()
         assert [item["symbol"] for item in data["accepted"]] == ["AAPL", "MSFT"]
@@ -261,19 +276,20 @@ def test_bulk_json_replace_deletes_missing_symbols():
     db.refresh.side_effect = refresh
     client = _client_for(user, db)
     try:
-        response = client.post(
-            f"/v3/portfolios/{portfolio.id}/positions/bulk",
-            json={
-                "mode": "replace",
-                "positions": [
-                    {
-                        "symbol": "AAPL",
-                        "shares": "5",
-                        "cost_basis_per_share": "100",
-                    }
-                ],
-            },
-        )
+        with patch("app.routes.portfolios.enqueue_position_change_reeval"):
+            response = client.post(
+                f"/v3/portfolios/{portfolio.id}/positions/bulk",
+                json={
+                    "mode": "replace",
+                    "positions": [
+                        {
+                            "symbol": "AAPL",
+                            "shares": "5",
+                            "cost_basis_per_share": "100",
+                        }
+                    ],
+                },
+            )
         assert response.status_code == 200
         db.delete.assert_called_once_with(drop)
         assert keep.shares == Decimal("5")
@@ -298,13 +314,20 @@ def test_bulk_csv_upload():
     db.refresh.side_effect = refresh
     client = _client_for(user, db)
     try:
-        response = client.post(
-            f"/v3/portfolios/{portfolio.id}/positions/bulk",
-            files={
-                "file": ("positions.csv", FIFTEEN_ROW_CSV, "text/csv"),
-            },
-            data={"mode": "merge"},
-        )
+        with (
+            patch("app.routes.portfolios.enqueue_position_change_reeval"),
+            patch(
+                "app.services.csv_positions.resolve_symbol",
+                side_effect=require_known_symbol,
+            ),
+        ):
+            response = client.post(
+                f"/v3/portfolios/{portfolio.id}/positions/bulk",
+                files={
+                    "file": ("positions.csv", FIFTEEN_ROW_CSV, "text/csv"),
+                },
+                data={"mode": "merge"},
+            )
         assert response.status_code == 200
         data = response.json()
         assert len(data["accepted"]) == 10

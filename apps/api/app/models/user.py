@@ -38,3 +38,8 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+    broker_connections = relationship(
+        "BrokerConnection",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )

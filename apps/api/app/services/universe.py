@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -7,6 +8,10 @@ from app.services.auth import SYMBOL_COMPANY_NAMES, normalize_symbol, validate_s
 
 _DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 _UNIVERSE_PATH = _DATA_DIR / "universe_symbols.txt"
+
+# Process-level TTL cache for off-universe resolvability checks (symbol -> expires_at).
+_RESOLVE_CACHE_TTL_SECONDS = 3600.0
+_resolve_cache: dict[str, tuple[bool, float]] = {}
 
 
 def _load_symbols_file(path: Path) -> list[str]:
@@ -49,6 +54,40 @@ def require_known_symbol(symbol: str) -> str:
     if normalized not in universe_symbol_set():
         raise ValueError(f"Unknown symbol: {normalized}")
     return normalized
+
+
+def _cached_has_market_data(symbol: str) -> bool:
+    now = time.monotonic()
+    cached = _resolve_cache.get(symbol)
+    if cached is not None:
+        ok, expires_at = cached
+        if now < expires_at:
+            return ok
+
+    from app.services.daily_bar import fetch_latest_daily_bar
+
+    try:
+        fetch_latest_daily_bar(symbol)
+        ok = True
+    except (ValueError, Exception):
+        ok = False
+    _resolve_cache[symbol] = (ok, now + _RESOLVE_CACHE_TTL_SECONDS)
+    return ok
+
+
+def resolve_symbol(symbol: str) -> str:
+    """Accept curated-universe symbols or any US ticker with yfinance bars."""
+    normalized = validate_symbol(symbol)
+    if normalized in universe_symbol_set():
+        return normalized
+    if _cached_has_market_data(normalized):
+        return normalized
+    raise ValueError(f"no market data for {normalized}")
+
+
+def clear_resolve_cache() -> None:
+    """Test helper: reset the process-level resolve cache."""
+    _resolve_cache.clear()
 
 
 def company_name_for_universe_symbol(symbol: str) -> str:

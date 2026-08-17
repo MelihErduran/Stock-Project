@@ -25,6 +25,7 @@ import {
   fetchV3Entitlements,
   fetchV3SnapshotStatus,
   refreshV3Portfolio,
+  startRobinhoodLink,
 } from "@/lib/api";
 import type { V3BulkPositionsResponse, V3Entitlements } from "@/types/v3";
 
@@ -511,6 +512,37 @@ export default function V3OnboardingPage() {
         {/* ------------------------------------------- step 3: positions */}
         {step === 3 ? (
           <div className="mt-6 animate-fade-up space-y-5">
+            <Card className="space-y-3">
+              <p className="text-sm text-muted">
+                Import holdings from Robinhood (read-only), or enter them
+                manually below.
+              </p>
+              <Button
+                type="button"
+                variant="accent"
+                className="w-full"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  setError(null);
+                  void startRobinhoodLink()
+                    .then((res) => {
+                      window.location.href = res.portal_url;
+                    })
+                    .catch((err) => {
+                      setError(
+                        err instanceof Error
+                          ? err.message
+                          : "Could not start Robinhood link",
+                      );
+                      setBusy(false);
+                    });
+                }}
+              >
+                Connect Robinhood
+              </Button>
+            </Card>
+
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <select

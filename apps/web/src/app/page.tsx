@@ -157,7 +157,7 @@ const FAQS = [
   },
   {
     q: "Do you connect to my brokerage?",
-    a: "No. You upload symbol, share count, and cost basis. There is no brokerage link, no order routing, and no read access to your accounts.",
+    a: "Optionally, yes — read-only. You can link Robinhood through SnapTrade so holdings sync automatically. Signal OS never stores your brokerage password or MFA, and never places orders. You can disconnect any time. Manual and CSV entry still work.",
   },
   {
     q: "How often does it evaluate?",

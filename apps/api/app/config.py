@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     # Comma-separated Stripe Price IDs that map to Personal / Investor.
     stripe_price_personal: str = ""
     stripe_price_investor: str = ""
+    snaptrade_client_id: str = ""
+    snaptrade_consumer_key: str = ""
+    snaptrade_webhook_secret: str = ""
+    broker_encryption_key: str = ""
 
     @property
     def admin_email_set(self) -> set[str]:

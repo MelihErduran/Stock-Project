@@ -49,6 +49,7 @@ def apply_bulk_positions(
     portfolio_id: UUID,
     mode: str,
     parsed: ParsedBulkPositions,
+    source: str | None = None,
 ) -> BulkPositionsResponse:
     existing = {
         position.symbol: position
@@ -75,6 +76,7 @@ def apply_bulk_positions(
                 shares=item.shares,
                 cost_basis_per_share=item.cost_basis_per_share,
                 acquired_date=item.acquired_date,
+                source=source or "manual",
             )
             db.add(current)
             existing[item.symbol] = current
@@ -82,6 +84,8 @@ def apply_bulk_positions(
             current.shares = item.shares
             current.cost_basis_per_share = item.cost_basis_per_share
             current.acquired_date = item.acquired_date
+            if source is not None:
+                current.source = source
         accepted_models.append(current)
 
     db.commit()

@@ -202,6 +202,7 @@ import type {
   V3SnapshotSummary,
   V3WowCompare,
 } from "@/types/v3";
+import type { BrokerConnection, BrokerLot } from "@/types/v3";
 
 export async function completeV3Onboarding(input: {
   role: "retail_trader" | "long_term_holder" | "investment_club";
@@ -491,4 +492,51 @@ export async function openStripeBillingPortal(
   return data.url;
 }
 
+export async function startRobinhoodLink(
+  redirectUri?: string,
+): Promise<{ portal_url: string; connection_id: string }> {
+  return apiFetch<{ portal_url: string; connection_id: string }>(
+    "/v3/brokers/robinhood/link",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        redirect_uri:
+          redirectUri ?? `${window.location.origin}/v3/brokers/callback`,
+      }),
+    },
+  );
+}
+
+export async function fetchBrokerConnections(): Promise<BrokerConnection[]> {
+  const data = await apiFetch<{ items: BrokerConnection[] }>(
+    "/v3/brokers/connections",
+  );
+  return data.items;
+}
+
+export async function syncBrokerConnection(
+  connectionId: string,
+): Promise<{ status: string; job_id: string | null; connection_id: string }> {
+  return apiFetch(`/v3/brokers/connections/${connectionId}/sync`, {
+    method: "POST",
+  });
+}
+
+export async function disconnectBroker(connectionId: string): Promise<void> {
+  await apiFetch<void>(`/v3/brokers/connections/${connectionId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function fetchPositionLots(
+  portfolioId: string,
+  positionId: string,
+): Promise<BrokerLot[]> {
+  const data = await apiFetch<{ items: BrokerLot[] }>(
+    `/v3/portfolios/${portfolioId}/positions/${positionId}/lots`,
+  );
+  return data.items;
+}
+
 export type { HealthResponse } from "@/types/signals";
+export type { BrokerConnection, BrokerLot };

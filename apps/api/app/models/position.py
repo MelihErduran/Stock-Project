@@ -43,6 +43,7 @@ class Position(Base):
     shares: Mapped[Decimal] = mapped_column(Numeric(20, 8), nullable=False)
     cost_basis_per_share: Mapped[Decimal] = mapped_column(Numeric(20, 4), nullable=False)
     acquired_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

@@ -486,6 +486,11 @@ cmd_nightly_enqueue() {
   (cd "$API_DIR" && .venv/bin/python -m app.cli nightly-enqueue "$@")
 }
 
+cmd_broker_sync_enqueue() {
+  setup_api
+  (cd "$API_DIR" && .venv/bin/python -m app.cli broker-sync-enqueue "$@")
+}
+
 cmd_smoke() {
   local ok=0
   log "smoke: checking API health/ready and public web routes"
@@ -542,6 +547,7 @@ Commands:
   test-webhook      Send a test alert through the tunnel
   backtest          Run historical backtest (run | tune)
   nightly-enqueue   Enqueue nightly portfolio evaluations
+  broker-sync-enqueue Enqueue daily Robinhood/SnapTrade syncs
   worker            Process evaluation_jobs (pass --once / --max-jobs)
   digest-hourly     Send morning digests for matching local hours
   smoke             Curl health, ready, demo, landing, v1 coexistence
@@ -549,6 +555,7 @@ Commands:
 Examples:
   ./signal backtest run --symbols NVDA,AAPL --from 2023-01-01 --to 2025-06-01
   ./signal worker --max-jobs 20
+  ./signal broker-sync-enqueue
   ./signal digest-hourly
   ./signal smoke
 
@@ -568,6 +575,7 @@ main() {
     test-webhook) cmd_test_webhook ;;
     backtest) shift; cmd_backtest "$@" ;;
     nightly-enqueue) shift; cmd_nightly_enqueue "$@" ;;
+    broker-sync-enqueue) shift; cmd_broker_sync_enqueue "$@" ;;
     worker) shift; cmd_worker "$@" ;;
     digest-hourly) shift; cmd_digest_hourly "$@" ;;
     smoke) cmd_smoke ;;

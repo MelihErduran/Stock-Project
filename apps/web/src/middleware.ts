@@ -16,6 +16,7 @@ const PROTECTED_PREFIXES = [
   "/v3/onboarding",
   "/v3/portfolios",
   "/v3/positions",
+  "/v3/brokers",
   "/v3/admin",
 ];
 
@@ -66,6 +67,8 @@ export const config = {
     "/v3/onboarding/:path*",
     "/v3/portfolios/:path*",
     "/v3/positions/:path*",
+    "/v3/brokers",
+    "/v3/brokers/:path*",
     "/v3/admin/:path*",
   ],
 };

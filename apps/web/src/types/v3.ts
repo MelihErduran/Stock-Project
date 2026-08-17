@@ -19,8 +19,32 @@ export type V3Position = {
   shares: string;
   cost_basis_per_share: string;
   acquired_date: string | null;
+  source?: "manual" | "robinhood" | string;
   created_at: string;
   updated_at: string;
+};
+
+export type BrokerConnection = {
+  id: string;
+  provider: string;
+  broker_slug: string;
+  account_name: string | null;
+  portfolio_id: string | null;
+  status: "pending" | "active" | "broken" | "disconnected" | string;
+  last_synced_at: string | null;
+  last_sync_error: string | null;
+  position_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type BrokerLot = {
+  id: string;
+  symbol: string;
+  trade_date: string;
+  price: string;
+  units: string;
+  created_at: string;
 };
 
 export type V3AgentSource = {

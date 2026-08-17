@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -231,21 +231,25 @@ def test_create_position_normalizes_symbol_and_decimals():
     db.refresh.side_effect = refresh
     client = _client_for(user, db)
     try:
-        response = client.post(
-            f"/v3/portfolios/{portfolio.id}/positions",
-            json={
-                "symbol": "aapl",
-                "shares": "12.34567890",
-                "cost_basis_per_share": "199.9900",
-                "acquired_date": "2024-06-01",
-            },
-        )
+        with patch(
+            "app.routes.portfolios.enqueue_position_change_reeval",
+        ):
+            response = client.post(
+                f"/v3/portfolios/{portfolio.id}/positions",
+                json={
+                    "symbol": "aapl",
+                    "shares": "12.34567890",
+                    "cost_basis_per_share": "199.9900",
+                    "acquired_date": "2024-06-01",
+                },
+            )
         assert response.status_code == 201
         data = response.json()
         assert data["symbol"] == "AAPL"
         assert Decimal(data["shares"]) == Decimal("12.34567890")
         assert Decimal(data["cost_basis_per_share"]) == Decimal("199.9900")
         assert data["acquired_date"] == "2024-06-01"
+        assert data.get("source", "manual") == "manual"
         added = db.add.call_args[0][0]
         assert isinstance(added, Position)
         assert added.symbol == "AAPL"
@@ -280,23 +284,24 @@ def test_update_and_delete_position():
     db.scalar.return_value = position
     client = _client_for(user, db)
     try:
-        update = client.put(
-            f"/v3/portfolios/{portfolio.id}/positions/{position.id}",
-            json={
-                "symbol": "MSFT",
-                "shares": "5",
-                "cost_basis_per_share": "300",
-                "acquired_date": None,
-            },
-        )
-        assert update.status_code == 200
-        assert position.symbol == "MSFT"
-        assert position.shares == Decimal("5")
-        assert position.acquired_date is None
+        with patch("app.routes.portfolios.enqueue_position_change_reeval"):
+            update = client.put(
+                f"/v3/portfolios/{portfolio.id}/positions/{position.id}",
+                json={
+                    "symbol": "MSFT",
+                    "shares": "5",
+                    "cost_basis_per_share": "300",
+                    "acquired_date": None,
+                },
+            )
+            assert update.status_code == 200
+            assert position.symbol == "MSFT"
+            assert position.shares == Decimal("5")
+            assert position.acquired_date is None
 
-        delete = client.delete(
-            f"/v3/portfolios/{portfolio.id}/positions/{position.id}"
-        )
+            delete = client.delete(
+                f"/v3/portfolios/{portfolio.id}/positions/{position.id}"
+            )
         assert delete.status_code == 204
         db.delete.assert_called_once_with(position)
     finally:

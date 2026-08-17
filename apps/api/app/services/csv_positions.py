@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 from pydantic import ValidationError
 
 from app.schemas.portfolio import PositionCreate
-from app.services.universe import require_known_symbol
+from app.services.universe import resolve_symbol
 
 CANONICAL_COLUMNS = (
     "symbol",
@@ -107,7 +107,7 @@ def _validate_row(row: ParsedPositionRow) -> PositionCreate | RejectedPositionRo
         )
 
     try:
-        symbol = require_known_symbol(symbol_raw)
+        symbol = resolve_symbol(symbol_raw)
         shares = parse_decimal(shares_raw, field="shares")
         cost = parse_decimal(cost_raw, field="cost_basis_per_share")
         acquired = parse_acquired_date(acquired_raw)

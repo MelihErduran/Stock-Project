@@ -2,6 +2,7 @@
 
 Examples:
   cd apps/api && .venv/bin/python -m app.cli nightly-enqueue
+  cd apps/api && .venv/bin/python -m app.cli broker-sync-enqueue
   cd apps/api && .venv/bin/python -m app.cli worker --once
   cd apps/api && .venv/bin/python -m app.cli worker --max-jobs 10
   cd apps/api && .venv/bin/python -m app.cli digest-hourly
@@ -14,6 +15,7 @@ import logging
 import sys
 
 from app.db import SessionLocal
+from app.services.broker_sync_enqueue import enqueue_daily_broker_syncs
 from app.services.evaluation_worker import run_worker_loop, worker_once
 from app.services.morning_digest import run_hourly_digests
 from app.services.nightly_enqueue import enqueue_nightly_evaluations
@@ -39,6 +41,21 @@ def cmd_nightly_enqueue(args: argparse.Namespace) -> int:
     )
     for pid in result.portfolio_ids:
         print(f"  {pid}")
+    return 0
+
+
+def cmd_broker_sync_enqueue(args: argparse.Namespace) -> int:
+    db = SessionLocal()
+    try:
+        result = enqueue_daily_broker_syncs(db)
+    finally:
+        db.close()
+    print(
+        f"broker-sync enqueue: enqueued={result.enqueued} "
+        f"skipped={result.skipped_existing}"
+    )
+    for cid in result.connection_ids:
+        print(f"  {cid}")
     return 0
 
 
@@ -89,6 +106,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Enqueue nightly evaluations (05:30 ET cron target)",
     )
     nightly.set_defaults(func=cmd_nightly_enqueue)
+
+    broker = sub.add_parser(
+        "broker-sync-enqueue",
+        help="Enqueue daily broker syncs (05:00 ET cron target)",
+    )
+    broker.set_defaults(func=cmd_broker_sync_enqueue)
 
     worker = sub.add_parser("worker", help="Process evaluation_jobs queue")
     worker.add_argument("--once", action="store_true", help="Claim and run one job")

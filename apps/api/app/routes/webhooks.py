@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, get_db
@@ -11,6 +11,10 @@ from app.schemas.tradingview_webhook import (
     TradingViewWebhookResponse,
 )
 from app.services.signal_orchestrator import process_technical_signal
+from app.services.snaptrade_webhooks import (
+    process_snaptrade_event,
+    verify_snaptrade_webhook_signature,
+)
 
 router = APIRouter()
 
@@ -54,3 +58,46 @@ def receive_tradingview_webhook(
 
     background_tasks.add_task(_run_orchestrator, technical_signal.id)
     return TradingViewWebhookResponse(id=technical_signal.id, status="accepted")
+
+
+@router.post("/webhooks/snaptrade")
+async def receive_snaptrade_webhook(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    import json
+    import logging
+
+    logger = logging.getLogger(__name__)
+    payload = await request.body()
+    signature = request.headers.get("Signature") or request.headers.get("signature")
+    try:
+        verify_snaptrade_webhook_signature(payload, signature_header=signature)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    try:
+        event = json.loads(payload.decode("utf-8"))
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid JSON payload",
+        ) from exc
+
+    if not isinstance(event, dict):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid event payload",
+        )
+
+    try:
+        return process_snaptrade_event(db, event)
+    except Exception:
+        logger.exception("snaptrade webhook handler failed")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Webhook handler failed",
+        ) from None

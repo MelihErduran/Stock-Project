@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.portfolio import WEIGHT_PRESETS
-from app.services.universe import require_known_symbol
+from app.services.universe import resolve_symbol
 
 NonNegativeDecimal = Annotated[Decimal, Field(ge=0)]
 PositiveDecimal = Annotated[Decimal, Field(gt=0)]
@@ -95,7 +95,7 @@ class PositionCreate(BaseModel):
     @classmethod
     def check_symbol(cls, value: str) -> str:
         try:
-            return require_known_symbol(value)
+            return resolve_symbol(value)
         except ValueError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -116,7 +116,7 @@ class PositionUpdate(BaseModel):
     @classmethod
     def check_symbol(cls, value: str) -> str:
         try:
-            return require_known_symbol(value)
+            return resolve_symbol(value)
         except ValueError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -136,8 +136,14 @@ class PositionResponse(BaseModel):
     shares: Decimal
     cost_basis_per_share: Decimal
     acquired_date: date | None
+    source: str = "manual"
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def default_source(cls, value: str | None) -> str:
+        return value or "manual"
 
 
 class PortfolioSummaryResponse(BaseModel):

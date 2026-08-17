@@ -123,7 +123,11 @@ def process_claimed_job(
     *,
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
 ) -> PortfolioSnapshot | None:
-    """Run process_evaluation_job; on hard failure, requeue while attempts remain."""
+    """Run process_evaluation_job or broker sync; requeue while attempts remain."""
+    job = db.get(EvaluationJob, job_id)
+    if job is not None and job.trigger == "broker_sync":
+        return _process_broker_sync_job(db, job, max_attempts=max_attempts)
+
     try:
         snapshot = process_evaluation_job(db, job_id)
         return snapshot
@@ -146,6 +150,58 @@ def process_claimed_job(
                 snapshot.status = "failed"
                 snapshot.phase = "done"
                 snapshot.error = str(exc)
+        db.commit()
+        return None
+
+
+def _process_broker_sync_job(
+    db: Session,
+    job: EvaluationJob,
+    *,
+    max_attempts: int,
+) -> PortfolioSnapshot | None:
+    from app.models.broker_connection import BrokerConnection
+    from app.services.broker_sync import sync_connection
+    from app.services.broker_sync_enqueue import connection_id_from_job
+
+    connection_id = connection_id_from_job(job)
+    connection = None
+    if connection_id is not None:
+        connection = db.get(BrokerConnection, connection_id)
+    if connection is None:
+        connection = db.scalar(
+            select(BrokerConnection).where(
+                BrokerConnection.portfolio_id == job.portfolio_id,
+                BrokerConnection.status.in_(("active", "broken", "pending")),
+            )
+        )
+    try:
+        job.attempts = int(job.attempts or 0) + 1
+        db.commit()
+        if connection is None:
+            raise ValueError("no broker connection for broker_sync job")
+        sync_connection(db, connection)
+        job = db.get(EvaluationJob, job.id)
+        if job is not None:
+            job.status = "done"
+            job.finished_at = datetime.now(timezone.utc)
+            job.error = None
+            db.commit()
+        return db.get(PortfolioSnapshot, job.snapshot_id) if job else None
+    except Exception as exc:
+        logger.exception("broker_sync job failed %s", job.id)
+        job = db.get(EvaluationJob, job.id)
+        if job is None:
+            return None
+        if job.attempts < max_attempts:
+            job.status = "queued"
+            job.started_at = None
+            job.error = f"retry after error: {exc}"
+            job.finished_at = None
+        else:
+            job.status = "failed"
+            job.error = str(exc)
+            job.finished_at = datetime.now(timezone.utc)
         db.commit()
         return None
 

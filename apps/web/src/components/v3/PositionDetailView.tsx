@@ -12,8 +12,9 @@ import {
   Skeleton,
   cn,
 } from "@/components/ui";
-import { fetchV3PositionDetail, fetchV3PositionHistory } from "@/lib/api";
+import { fetchPositionLots, fetchV3PositionDetail, fetchV3PositionHistory } from "@/lib/api";
 import type {
+  BrokerLot,
   V3FusionJson,
   V3PositionDetail,
   V3PositionEvaluation,
@@ -220,6 +221,7 @@ type Props = { positionId: string };
 export function PositionDetailView({ positionId }: Props) {
   const [detail, setDetail] = useState<V3PositionDetail | null>(null);
   const [history, setHistory] = useState<V3PositionHistoryPoint[]>([]);
+  const [lots, setLots] = useState<BrokerLot[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -231,9 +233,16 @@ export function PositionDetailView({ positionId }: Props) {
           fetchV3PositionDetail(positionId),
           fetchV3PositionHistory(positionId, 30),
         ]);
+        let lotRows: BrokerLot[] = [];
+        try {
+          lotRows = await fetchPositionLots(d.portfolio_id, d.position_id);
+        } catch {
+          lotRows = [];
+        }
         if (!cancelled) {
           setDetail(d);
           setHistory(h.items);
+          setLots(lotRows);
         }
       } catch (err) {
         if (!cancelled) {
@@ -359,6 +368,41 @@ export function PositionDetailView({ positionId }: Props) {
           </div>
         </Card>
       </div>
+
+      {lots.length > 0 ? (
+        <Card as="section">
+          <Eyebrow>Purchase history</Eyebrow>
+          <h3 className="mt-1 text-base font-semibold text-foreground">
+            Buys synced from Robinhood
+          </h3>
+          <div className="mt-4 overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-line text-[10px] font-semibold uppercase tracking-[0.14em] text-subtle">
+                  <th className="py-2 pr-4">Date</th>
+                  <th className="py-2 pr-4">Shares</th>
+                  <th className="py-2">Price paid</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lots.map((lot) => (
+                  <tr key={lot.id} className="border-b border-line/70">
+                    <td className="py-2.5 pr-4 font-mono text-xs tnum">
+                      {lot.trade_date}
+                    </td>
+                    <td className="py-2.5 pr-4 font-mono text-xs tnum">
+                      {Number(lot.units).toLocaleString()}
+                    </td>
+                    <td className="py-2.5 font-mono text-xs tnum">
+                      {formatMoney(lot.price)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : null}
 
       {!evaluation ? (
         <Card className="border-dashed py-10 text-center">

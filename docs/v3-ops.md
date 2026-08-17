@@ -48,6 +48,9 @@ AAPL,25,180.00,
 Nightly evaluations (ET calendar) and morning digests:
 
 ```bash
+# Before nightly eval — refresh broker-linked holdings
+cd apps/api && .venv/bin/python -m app.cli broker-sync-enqueue
+
 # After market data settles — enqueue all portfolios (digest-enabled first)
 cd apps/api && .venv/bin/python -m app.cli nightly-enqueue
 
@@ -61,6 +64,7 @@ cd apps/api && .venv/bin/python -m app.cli digest-hourly
 Example crontab (America/New_York):
 
 ```cron
+0 5 * * 1-5   cd /path/to/apps/api && .venv/bin/python -m app.cli broker-sync-enqueue
 30 5 * * 1-5  cd /path/to/apps/api && .venv/bin/python -m app.cli nightly-enqueue
 * * * * *     cd /path/to/apps/api && .venv/bin/python -m app.cli worker --max-jobs 20
 5 * * * *     cd /path/to/apps/api && .venv/bin/python -m app.cli digest-hourly
@@ -69,6 +73,7 @@ Example crontab (America/New_York):
 Or via helper:
 
 ```bash
+./signal broker-sync-enqueue
 ./signal worker --max-jobs 20
 ./signal digest-hourly
 ```
