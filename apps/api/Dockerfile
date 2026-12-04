@@ -19,12 +19,15 @@ RUN apt-get update \
 ENV CHROME_PATH=/usr/bin/chromium \
     CHROMIUM_PATH=/usr/bin/chromium
 
-# Install agents + api in editable layout matching monorepo
+# Install agents + backtest + api in editable layout matching monorepo
+# (the API's daily_bar service imports the backtest package)
 COPY apps/agents /app/apps/agents
+COPY apps/backtest /app/apps/backtest
 COPY apps/api /app/apps/api
 
 RUN python -m pip install --upgrade pip \
     && python -m pip install -e /app/apps/agents \
+    && python -m pip install -e /app/apps/backtest \
     && python -m pip install -e "/app/apps/api[dev]"
 
 WORKDIR /app/apps/api

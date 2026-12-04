@@ -120,7 +120,7 @@ def test_build_morning_digest_content():
     assert "At a glance" in content.text_body
     assert "NVDA" in content.text_body
     assert DIGEST_COMPLIANCE in content.text_body
-    assert "concentration top1" in content.html_body.lower().replace("_", " ")
+    assert "top-1 concentration" in content.html_body.lower()
     assert "Open full report" in content.html_body
     assert content.idempotency_key.startswith("morning_digest:")
 

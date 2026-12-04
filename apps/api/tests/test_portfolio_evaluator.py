@@ -287,7 +287,8 @@ def test_process_evaluation_job_persists_three_horizon_biases():
 
     db = MagicMock()
     db.get.return_value = job
-    db.scalar.side_effect = [snapshot, portfolio]
+    # snapshot, portfolio, then the post-loop cancellation status check
+    db.scalar.side_effect = [snapshot, portfolio, "running"]
 
     with (
         patch(
@@ -397,7 +398,8 @@ def test_process_evaluation_job_marks_partial_on_position_failure():
     )
     db = MagicMock()
     db.get.return_value = job
-    db.scalar.side_effect = [snapshot, portfolio]
+    # snapshot, portfolio, then the post-loop cancellation status check
+    db.scalar.side_effect = [snapshot, portfolio, "running"]
 
     with (
         patch(
