@@ -28,6 +28,6 @@ Stripe live-mode checklist for Signal OS
 4. Verify charge:
    curl -fsS ${API_URL}/health
 
-5. Full guide: docs/hackathon-submission/stripe-live-setup.md
+5. Full guide: infra/gcp/README.md (Stripe webhook) and docs/v3-ops.md (plans)
 
 EOF

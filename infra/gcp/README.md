@@ -73,7 +73,7 @@ After deploy, register in Stripe Dashboard (live mode):
 - URL: `https://YOUR-API-URL/webhooks/stripe`
 - Events: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`
 
-Set `STRIPE_WEBHOOK_SECRET` on Cloud Run and redeploy. See [hackathon-submission/stripe-live-setup.md](../docs/hackathon-submission/stripe-live-setup.md).
+Set `STRIPE_WEBHOOK_SECRET` on Cloud Run and redeploy. Plans, Payment Links and plan sync: [v3-ops.md](../docs/v3-ops.md#plans-server-enforced).
 
 ## Environment variables
 
@@ -93,13 +93,11 @@ Generate cron secret:
 python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-## Evidence for judges
+## Verifying agent runs in production
 
 - **Cloud Logging:** Cloud Run → Logs → filter `cron worker` or `portfolio_evaluator`
 - **DB:** Admin API `GET /admin/evidence/production-run` (latest completed eval with AI biases)
 - **UI:** `/v3/admin/evidence` (admin login)
-
-See [hackathon-submission/ai-production-evidence.md](../docs/hackathon-submission/ai-production-evidence.md).
 
 ## Troubleshooting
 
@@ -110,6 +108,6 @@ See [hackathon-submission/ai-production-evidence.md](../docs/hackathon-submissio
 | Cron 401 | Match `CRON_SECRET` on Cloud Run and Scheduler job headers |
 | Evaluations fail | Confirm `GEMINI_API_KEY`; paid plan for `live_agents=True` |
 | `gcloud builds submit` PERMISSION_DENIED | Run `./setup-iam.sh` |
-| `44759222735-compute@...` storage.objects.get denied | Run `./setup-iam.sh` (grants Cloud Build + compute SA bucket access) |
+| `PROJECT_NUMBER-compute@...` storage.objects.get denied | Run `./setup-iam.sh` (grants Cloud Build + compute SA bucket access) |
 | Build fails pushing to Artifact Registry | Run `./setup-iam.sh` (grants compute SA `artifactregistry.writer`) |
 | Container failed to start on PORT=8000 | Check Cloud Run logs; often bad `DATABASE_URL` (password with `=` needs `--env-vars-file`) or Supabase SSL |

@@ -589,8 +589,6 @@ Failed sends land in `alerts` with `status = failed`. Retry once. Show on `/admi
 - No tax advice ever, including no "long-term capital gains" mentions in prescriptive framing. It's OK to display `acquired_date` and a "held for > 1 year" tag as a factual field, but never as a recommendation.
 - Prompt-level guardrails: every agent's system prompt includes an "avoid action verbs" rule; a post-generation regex check strips any that slip through and logs an alert to admin.
 
-Regulatory posture: **personalized advice risk is real but manageable.** We render bias per-position with the user's holdings context, which is closer to "opinion attached to your data" than "generic research." The absence of action verbs and the lack of income/risk-tolerance intake keep us on the education side of the line. Attorney review required before running scaled paid marketing.
-
 ## 18. Pricing / GTM
 
 ### 18.1 Pricing (test)

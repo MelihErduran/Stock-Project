@@ -1,9 +1,6 @@
 # Signal OS — project story
 
-**Category:** Money & Financial Access  
-**Product:** https://signalos-web-e56u5ls3va-uc.a.run.app  
-**Demo (no login):** https://signalos-web-e56u5ls3va-uc.a.run.app/v3/demo  
-**API (Google Cloud Run):** https://signalos-api-44759222735.us-central1.run.app/health
+**Category:** Money & Financial Access
 
 ---
 

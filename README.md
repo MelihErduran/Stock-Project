@@ -93,7 +93,7 @@ stock-project/
   docs/
     spec-v3.md
     v3-ops.md     # v3 setup, CSV, cron, Stripe, recovery
-    hackathon-submission/  # XPRIZE Devpost pack (narrative, P&L, evidence guides)
+    hackathon-submission/  # XPRIZE Devpost project narrative
     post-mvp-roadmap.md
     gtm-day14.md  # payment link, demo video, social seeds
   infra/gcp/      # Cloud Run + Scheduler deploy scripts
@@ -129,7 +129,7 @@ cd infra/gcp && cp env.example .env   # fill DATABASE_URL, secrets
 Public demo path: `https://YOUR-WEB-URL/v3/demo`
 
 Full guide: [infra/gcp/README.md](infra/gcp/README.md)  
-Submission checklist: [docs/hackathon-submission/README.md](docs/hackathon-submission/README.md)
+Project narrative: [docs/hackathon-submission/narrative.md](docs/hackathon-submission/narrative.md)
 
 Docker full stack (optional): `docker compose --profile full up -d --build`
 

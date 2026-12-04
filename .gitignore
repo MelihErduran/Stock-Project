@@ -52,6 +52,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+**/.claude/settings.local.json
 
 # --- Logs ---
 *.log

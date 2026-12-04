@@ -3,7 +3,7 @@
 **Version:** 2.0
 **Date:** 2026-07-13
 **Owner:** Melih (founder + implementer)
-**Supersedes:** [`spec.md`](spec.md) as the product spec. v1 code is reused; v1 positioning is retired.
+**Supersedes:** the original v1 spec (paper-trading signal dashboard) as the product spec. v1 code is reused; v1 positioning is retired.
 **Hackathon category (unchanged):** Money & Financial Access
 
 ---

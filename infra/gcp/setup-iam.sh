@@ -3,7 +3,7 @@
 #
 # Fixes errors like:
 #   PERMISSION_DENIED on gcloud builds submit
-#   44759222735-compute@developer.gserviceaccount.com does not have storage.objects.get
+#   PROJECT_NUMBER-compute@developer.gserviceaccount.com does not have storage.objects.get
 
 set -euo pipefail
 

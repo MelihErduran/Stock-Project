@@ -20,6 +20,4 @@ Do not treat these as incomplete DoD — they ship after the core portfolio loop
 2. Manual multi-lot entry + tax-lot accounting for sells
 3. Screenshot OCR import
 4. Cross-user LLM cache / cost controls
-3. Correlation matrix (deeper portfolio risk)
-4. Multi-lot + OCR (power-user holdings fidelity)
-5. Shared LLM cache (unit economics at scale)
+5. Correlation matrix (deeper portfolio risk)

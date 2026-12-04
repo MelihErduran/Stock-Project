@@ -51,5 +51,3 @@ Recent live fetches are cached automatically so re-runs and nearby backtest date
 | NewsAPI | Weak ticker filtering |
 | FMP | Similar to Finnhub; either works |
 | GDELT | Overkill for Day 6 |
-
-See also [docs/spec.md](../spec.md) §14.3.

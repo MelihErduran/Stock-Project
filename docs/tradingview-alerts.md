@@ -128,6 +128,7 @@ Or run: `./signal test-webhook`
 | Problem | Likely cause | Fix |
 |---------|-------------|-----|
 | `401` | Secret mismatch | Match `?secret=` to `TRADINGVIEW_WEBHOOK_SECRET` in `apps/api/.env` |
+| `503` | Secret not set on the API | Set `TRADINGVIEW_WEBHOOK_SECRET` in `apps/api/.env` and restart the API |
 | `422` | Invalid JSON or scores | `signal` must be bullish/bearish/neutral; component scores -1/0/1 |
 | `202` but no dashboard card | Background task delay | Wait 1–2s and refresh; check `.signal/api.log` |
 | TradingView never arrives | localhost unreachable | Use `./signal tunnel` |

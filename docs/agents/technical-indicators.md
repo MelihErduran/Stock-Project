@@ -28,4 +28,3 @@ SignalOS Day 5 uses five indicators from the Pine technical layer ([`apps/pine/s
 ## References
 
 - [docs/tradingview-alerts.md](../tradingview-alerts.md) — webhook JSON schema
-- [docs/spec.md](../spec.md) §14.2 — Technical Agent specification

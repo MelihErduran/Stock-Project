@@ -271,4 +271,3 @@ Each uncached live event runs **six Gemini calls** (technical, news, macro, fund
 
 - [paper-trade-pricing.md](agents/paper-trade-pricing.md) — live paper trades (GBM simulation, separate from backtest)
 - [risk-rules.md](agents/risk-rules.md) — risk agent thresholds
-- [spec.md](spec.md) §19 — testing plan
