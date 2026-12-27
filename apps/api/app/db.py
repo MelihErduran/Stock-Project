@@ -5,7 +5,8 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
 
-_connect_args: dict[str, str] = {}
+# Fail fast when Postgres is unreachable instead of holding a request open.
+_connect_args: dict[str, str | int] = {"connect_timeout": 10}
 if "supabase.co" in settings.database_url and "sslmode=" not in settings.database_url:
     _connect_args["sslmode"] = "require"
 
